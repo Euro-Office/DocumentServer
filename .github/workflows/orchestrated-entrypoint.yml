@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   redis-config:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.repository.private && 'self-hosted' || 'ubuntu-latest' }}
     timeout-minutes: 20
     steps:
       - name: Checkout repository
