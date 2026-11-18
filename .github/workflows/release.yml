@@ -50,7 +50,7 @@ jobs:
   # flag, so a 9.3.x patch tagged after 9.4.0 still publishes but does
   # not take them over (Euro-Office/release#14).
   release-info:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.repository.private && 'self-hosted' || 'ubuntu-latest' }}
     permissions:
       contents: read
     outputs:
@@ -79,7 +79,8 @@ jobs:
   # the sanitised tag, plus :latest for the latest stable tag only.
   # ─────────────────────────────────────────────────────────────
   publish-euro-office-images:
-    runs-on: ubuntu-latest
+    if: ${{ github.repository == 'Euro-Office/DocumentServer' }}
+    runs-on: ${{ github.event.repository.private && 'self-hosted' || 'ubuntu-latest' }}
     needs: [build, release-info]
     permissions:
       contents: read
@@ -140,7 +141,7 @@ jobs:
   # ─────────────────────────────────────────────────────────────
   publish-nextcloud-apt-dnf:
     needs: [build, publish-nextcloud-download-server]
-    if: needs.build.outputs.is_stable == 'true'
+    if: ${{ (needs.build.outputs.is_stable == 'true') && github.repository == 'Euro-Office/DocumentServer' }}
     permissions:
       actions: read
     uses: $/.github/workflows/publish-repo.yml
@@ -162,7 +163,8 @@ jobs:
   # changelog as body and the prerelease/latest flags from the tag.
   # ─────────────────────────────────────────────────────────────
   publish-euro-office-release:
-    runs-on: ubuntu-latest
+    if: ${{ github.repository == 'Euro-Office/DocumentServer' }}
+    runs-on: ${{ github.event.repository.private && 'self-hosted' || 'ubuntu-latest' }}
     needs: [build, release-info]
     permissions:
       actions: read
@@ -219,7 +221,8 @@ jobs:
   # depends on.
   # ─────────────────────────────────────────────────────────────
   publish-nextcloud-download-server:
-    runs-on: ubuntu-latest
+    if: ${{ github.repository == 'Euro-Office/DocumentServer' }}
+    runs-on: ${{ github.event.repository.private && 'self-hosted' || 'ubuntu-latest' }}
     needs: build
     permissions:
       actions: read
@@ -264,7 +267,8 @@ jobs:
   # account, whose login is NEXTCLOUD_RELEASES_USER.
   # ─────────────────────────────────────────────────────────────
   publish-nextcloud-images:
-    runs-on: ubuntu-latest
+    if: ${{ github.repository == 'Euro-Office/DocumentServer' }}
+    runs-on: ${{ github.event.repository.private && 'self-hosted' || 'ubuntu-latest' }}
     needs: [build, release-info]
     permissions: {}
     steps:
@@ -300,7 +304,8 @@ jobs:
   # the image job so the release never points at an image that isn't there.
   # ─────────────────────────────────────────────────────────────
   publish-nextcloud-github-release:
-    runs-on: ubuntu-latest
+    if: ${{ github.repository == 'Euro-Office/DocumentServer' }}
+    runs-on: ${{ github.event.repository.private && 'self-hosted' || 'ubuntu-latest' }}
     needs: [build, release-info, publish-nextcloud-images]
     permissions:
       actions: read
