@@ -3,3 +3,4 @@ dist/
 playwright-report/
 test-results/
 server-logs/
+a11y-report/*.json
