@@ -22,7 +22,7 @@ FROM finalubuntu AS develop
             apt-get update && \
             curl -fsSL https://deb.nodesource.com/setup_26.x | bash - && \
             apt-get install -yq --no-install-recommends nodejs openjdk-21-jdk wget zip brotli && \
-            npm install -g @yao-pkg/pkg grunt-cli && \
+            npm install -g grunt-cli && \
             break; \
             [ "$attempt" -lt 5 ] || exit 1; \
             sleep 60; \
