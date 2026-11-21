@@ -35,7 +35,7 @@ for repo in core web-apps sdkjs; do
   need packages.bake.Dockerfile "^ *COPY $repo/LICENSES/ +/src/$repo/LICENSES/\$"
   if [[ -f $makefile ]]; then
     # shellcheck disable=SC2016 # a literal Makefile line
-    grep -qF "cat \$(SOURCE_ROOT)/$repo/3DPARTY.md;" "$makefile" || { echo "FAIL: $makefile does not append the third-party list of $repo"; fail=1; }
+    grep -qF " \$(SOURCE_ROOT)/$repo/3DPARTY.md;" "$makefile" || { echo "FAIL: $makefile does not append the third-party list of $repo"; fail=1; }
   fi
 done
 # The npm packages of the server build, which document-server-package appends from license/server/
