@@ -29,6 +29,9 @@ for repo in $repos; do
   need packages.bake.Dockerfile "^ *COPY $repo/MODIFICATIONS.txt +/src/$repo/\$"
 done
 need packages.bake.Dockerfile '^ *SOURCE_ROOT=/src$'
+need packages.bake.Dockerfile '^ *COPY core/3DPARTY.md +/src/core/$'
+need packages.bake.Dockerfile '^ *COPY core/LICENSES/ +/src/core/LICENSES/$'
+need orchestrated.bake.Dockerfile '^ *[^#]*/documentserver/license *$'
 need orchestrated.bake.Dockerfile '^ *[^#]*/documentserver/MODIFICATIONS.txt \\$'
 
 [[ $fail == 0 ]] && echo "licence-records tests passed"
