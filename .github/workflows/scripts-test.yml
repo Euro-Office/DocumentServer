@@ -11,6 +11,8 @@ on:
       - build/scripts/lib/**
       - build/configs/standalone/supervisor/**
       - build/docker-bake.hcl
+      - build/.docker/packages.bake.Dockerfile
+      - build/.docker/orchestrated.bake.Dockerfile
       - .github/workflows/scripts-test.yml
   push:
     branches: ['dev/**']

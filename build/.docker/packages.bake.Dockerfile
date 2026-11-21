@@ -49,6 +49,14 @@ FROM ubuntu:24.04 AS package
     # Upstream packaging repo
     COPY document-server-package/ /document-server-package/
 
+    # Modification records of the sibling submodules, combined into the
+    # packages' MODIFICATIONS.txt (document-server-package combine-modifications.sh)
+    COPY core/MODIFICATIONS.txt        /src/core/
+    COPY sdkjs/MODIFICATIONS.txt       /src/sdkjs/
+    COPY web-apps/MODIFICATIONS.txt    /src/web-apps/
+    COPY server/MODIFICATIONS.txt      /src/server/
+    COPY sdkjs-forms/MODIFICATIONS.txt /src/sdkjs-forms/
+
     ### Branding
     COPY --from=brand-icons /[d]ocument-server-package /document-server-package/
 
@@ -60,7 +68,8 @@ FROM ubuntu:24.04 AS package
             BRANDING_DIR="." \
             BUILD_OUTPUT_DIR="${OUT_BASE}" \
             PRODUCT_VERSION="${PRODUCT_VERSION}" \
-            BUILD_NUMBER="${BUILD_NUMBER}"
+            BUILD_NUMBER="${BUILD_NUMBER}" \
+            SOURCE_ROOT=/src
 
     RUN mkdir -p /packages && \
         find /document-server-package/deb          -name "*.deb" -exec cp -v {} /packages/ \;  && \

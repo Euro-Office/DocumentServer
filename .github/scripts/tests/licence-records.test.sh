@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Euro-Office contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Checks that the package build gets the submodules' MODIFICATIONS.txt
+# (combined by document-server-package) and the image ships the result.
+# Run: .github/scripts/tests/licence-records.test.sh
+set -euo pipefail
+
+docker="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../build/.docker" && pwd)"
+fail=0
+
+need() {
+  grep -Eq "$2" "$docker/$1" || { echo "FAIL: $1 lacks /$2/"; fail=1; }
+}
+
+repos='core sdkjs web-apps server sdkjs-forms'
+# The parts document-server-package combines, when its submodule is checked out.
+makefile=${PACKAGE_MAKEFILE:-$docker/../../document-server-package/Makefile}
+if [[ -f $makefile ]]; then
+  # shellcheck disable=SC2016 # a literal Makefile line
+  parts=$(sed -n 's/^MODIFICATIONS_PARTS ?= $(foreach repo,\([^,]*\),.*/\1/p' "$makefile")
+  [[ $parts == "$repos" ]] || { echo "FAIL: $makefile combines '$parts', the Dockerfile copies '$repos'"; fail=1; }
+else
+  echo "skip: no $makefile, not comparing with its parts"
+fi
+
+for repo in $repos; do
+  need packages.bake.Dockerfile "^ *COPY $repo/MODIFICATIONS.txt +/src/$repo/\$"
+done
+need packages.bake.Dockerfile '^ *SOURCE_ROOT=/src$'
+need orchestrated.bake.Dockerfile '^ *[^#]*/documentserver/MODIFICATIONS.txt \\$'
+
+[[ $fail == 0 ]] && echo "licence-records tests passed"
+exit "$fail"
