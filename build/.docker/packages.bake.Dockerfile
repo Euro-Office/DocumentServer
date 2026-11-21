@@ -56,9 +56,13 @@ FROM ubuntu:24.04 AS package
     COPY web-apps/MODIFICATIONS.txt    /src/web-apps/
     COPY server/MODIFICATIONS.txt      /src/server/
     COPY sdkjs-forms/MODIFICATIONS.txt /src/sdkjs-forms/
-    # core's third-party list and licence texts (3rd-Party.txt, license/core/)
+    # Third-party lists and licence texts (3rd-Party.txt, license/<repo>/)
     COPY core/3DPARTY.md               /src/core/
     COPY core/LICENSES/                /src/core/LICENSES/
+    COPY web-apps/3DPARTY.md           /src/web-apps/
+    COPY web-apps/LICENSES/            /src/web-apps/LICENSES/
+    COPY sdkjs/3DPARTY.md              /src/sdkjs/
+    COPY sdkjs/LICENSES/               /src/sdkjs/LICENSES/
 
     ### Branding
     COPY --from=brand-icons /[d]ocument-server-package /document-server-package/
