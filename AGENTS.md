@@ -132,11 +132,13 @@ All contributions generated or assisted by this agent must fully comply with:
 - **[AI Contribution Policy](https://github.com/Euro-Office/.github/blob/main/AI_POLICY.md)** — the primary reference for AI-specific rules, covering disclosure, author accountability, communication, security, licensing, code quality, and autonomous agent behavior.
 - **[Contribution Guidelines](CONTRIBUTING.md)** — covering testing requirements, sign-off, license headers, and the review process. These apply in full to all contributions regardless of how they were produced.
 
-- For existing, copied or derived files: preserve upstream attribution, dates, licenses, additional terms and modification notices. Add our attribution only for our own copyrightable contributions; do not replace upstream notices or bump years merely for touching a file.
-- For new files we only add our copyright notice as SPDX headers
-- Use SPDX headers for our notices, e.g.:
-    SPDX-FileCopyrightText: 2026 Euro-Office contributors
+- The 9.4 additional terms require keeping upstream's notices. Changed upstream files (also in the submodules) keep upstream's header exactly as it is (don't remove, reword or re-date it) and get our block right after it, once:
+    SPDX-FileCopyrightText: Euro-Office contributors
+    Modified by Euro-Office contributors, see MODIFICATIONS.txt
+- New files get only the SPDX pair, never a copy of Ascensio's header:
+    SPDX-FileCopyrightText: Euro-Office contributors
     SPDX-License-Identifier: AGPL-3.0-only
+- Copied or derived third-party files keep their own attribution, licence and dates.
 
 ### What this agent must always do
 
