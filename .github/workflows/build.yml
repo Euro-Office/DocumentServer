@@ -18,6 +18,11 @@ on:
         required: false
         default: false
         type: boolean
+      licence-records:
+        description: 'Put the artifact licence-records (release.yml) over the MODIFICATIONS.txt of the submodules'
+        required: false
+        default: false
+        type: boolean
     outputs:
       is_stable:
         value: ${{ jobs.build.outputs.is_stable }}
@@ -165,6 +170,12 @@ jobs:
           path: build/brands/nextcloud-office-brand
           token: ${{ secrets.EURO_OFFICE_MIRROR_TOKEN || github.token }}
           persist-credentials: false
+
+      - name: Put in the licence records of this release
+        if: inputs.licence-records
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: licence-records
 
       - name: Align submodules to requested branches
         shell: bash
