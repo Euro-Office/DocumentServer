@@ -186,6 +186,7 @@ FROM ds-base AS docs
     COPY --from=ds-service \
         /var/www/$COMPANY_NAME_LOW/documentserver/LICENSE* \
         /var/www/$COMPANY_NAME_LOW/documentserver/NOTICE \
+        /var/www/$COMPANY_NAME_LOW/documentserver/MODIFICATIONS.txt \
         /var/www/$COMPANY_NAME_LOW/documentserver/3rd-Party.txt \
         /var/www/$COMPANY_NAME_LOW/documentserver/
     COPY --from=ds-service \
