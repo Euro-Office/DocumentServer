@@ -876,14 +876,6 @@ THEME=euro-office make web-apps-dev CFLAGS="--skip-imagemin"
 > The make build commands clear the cache, this does not.
 > Therefore you must run `/usr/bin/documentserver-flush-cache.sh`
 
-### Maintenance
-
-#### Strip Section 7(b) trademark clause
-
-After upstream merges, the AGPL Section 7(b) trademark clause may be re-introduced. A GitHub Actions workflow automatically strips it. Run it from **Actions > Strip Section 7(b) trademark clause** and select which project to process (or "all").
-
-The commit message and PR body templates live in `scripts/strip-logo-clause-commit.txt` and `scripts/strip-logo-clause-pr-body.txt`.
-
 ### sdkjs
 
 #### Full sdkjs build
