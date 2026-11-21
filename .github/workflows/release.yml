@@ -46,7 +46,6 @@ jobs:
         with:
           mode: record
           submodules: core sdkjs web-apps server sdkjs-forms document-server-package
-          token: ${{ secrets.LICENCE_TOOLING_TOKEN }}
 
   build:
     needs: licence-records
