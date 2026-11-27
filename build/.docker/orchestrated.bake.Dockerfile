@@ -22,6 +22,7 @@ FROM fedora:43 AS ds-base
                     python3-pip \
                     findutils \
                     shadow-utils \
+                    util-linux \
                     procps-ng \
                     tar \
                     unzip \
