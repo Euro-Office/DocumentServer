@@ -3,6 +3,7 @@
 
 import { test, expect } from '@playwright/test';
 import { openNewEditor, newFileLink } from '../helpers';
+import { EDITOR_CONTENT_READ } from '../../timeouts';
 
 // File > Save Copy As converts the document on the server and hands the
 // integrator a URL to the copy through onRequestSaveAs, which the example page
@@ -14,39 +15,37 @@ const FORMATS = [
   { ext: 'pdf', magic: '%PDF' },
 ];
 
-type Launch = { Common?: { Controllers?: { LaunchController?: { isScriptLoaded(): boolean } } } };
-
 test.describe('Document editor - save a copy', { tag: ['@document', '@regression'] }, () => {
-  test('Save Copy As hands the integrator a downloadable DOCX and PDF', async ({ page }) => {
-    const { editorPage, frame } = await openNewEditor(page, newFileLink('docx'), /\.docx/);
+  for (const { ext, magic } of FORMATS) {
+    test(`Save Copy As hands the integrator a downloadable ${ext.toUpperCase()}`, async ({
+      page,
+    }) => {
+      const { editorPage, frame } = await openNewEditor(page, newFileLink('docx'), /\.docx/);
 
-    // The File tab ignores clicks until the editor's deferred scripts are loaded.
-    await editorPage
-      .frame({ name: 'frameEditor' })!
-      .waitForFunction(() =>
-        (window as unknown as Launch).Common?.Controllers?.LaunchController?.isScriptLoaded(),
-      );
+      // Stand in for the integrator: answer /example/create here, so nothing
+      // lands in the shared file store and the example's fetch rules don't matter.
+      await editorPage.route('**/example/create', (route) => route.fulfill({ json: {} }));
 
-    // Stand in for the integrator: answer /example/create here, so nothing
-    // lands in the shared file store and the example's fetch rules don't matter.
-    await editorPage.route('**/example/create', (route) => route.fulfill({ json: {} }));
+      // The File tab ignores clicks until the editor's deferred scripts are
+      // loaded, so the click is retried until the menu opens.
+      // A click on the open tab closes the menu again, so only click while closed.
+      const saveCopy = frame.locator('#fm-btn-save-copy');
+      await expect(async () => {
+        if (!(await saveCopy.isVisible())) await frame.locator('a[data-tab="file"]').click();
+        await expect(saveCopy).toBeVisible({ timeout: 1_000 });
+      }).toPass({ timeout: EDITOR_CONTENT_READ });
+      await saveCopy.click();
+      const saveAs = editorPage.waitForRequest('**/example/create', { timeout: 30_000 });
+      await frame.locator(`#panel-savecopy .btn-doc-format:has(.svg-format-${ext})`).click();
 
-    for (const { ext, magic } of FORMATS) {
-      await test.step(`save a copy as ${ext.toUpperCase()}`, async () => {
-        const saveAs = editorPage.waitForRequest('**/example/create', { timeout: 30_000 });
-        await frame.locator('a[data-tab="file"]').click();
-        await frame.locator('#fm-btn-save-copy').click();
-        await frame.locator(`#panel-savecopy .btn-doc-format:has(.svg-format-${ext})`).click();
+      const { title, url } = (await saveAs).postDataJSON();
+      expect(title).toMatch(new RegExp(`\\.${ext}$`));
 
-        const { title, url } = (await saveAs).postDataJSON();
-        expect(title).toMatch(new RegExp(`\\.${ext}$`));
+      const copy = await editorPage.request.get(url);
+      expect(copy.status()).toBe(200);
+      expect((await copy.body()).subarray(0, magic.length).toString()).toBe(magic);
 
-        const copy = await editorPage.request.get(url);
-        expect(copy.status()).toBe(200);
-        expect((await copy.body()).subarray(0, magic.length).toString()).toBe(magic);
-      });
-    }
-
-    await expect(frame.locator('.asc-window.alert')).toHaveCount(0);
-  });
+      await expect(frame.locator('.asc-window.alert')).toHaveCount(0);
+    });
+  }
 });
