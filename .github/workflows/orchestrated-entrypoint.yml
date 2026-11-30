@@ -11,6 +11,8 @@ permissions:
 
 jobs:
   redis-config:
+    # A push to main in a private copy only syncs the public main.
+    if: ${{ github.event_name != 'push' || !github.event.repository.private }}
     runs-on: ${{ github.event.repository.private && 'self-hosted' || 'ubuntu-latest' }}
     timeout-minutes: 20
     steps:
