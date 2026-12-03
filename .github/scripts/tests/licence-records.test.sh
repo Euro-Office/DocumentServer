@@ -52,11 +52,13 @@ done
 need bundle.bake.Dockerfile '^ *COPY --from=server \$\{BUILD_ROOT\}/licenses +/build/documentserver/server/license/server/$'
 need orchestrated.bake.Dockerfile '^ *[^#]*/documentserver/license *$'
 need orchestrated.bake.Dockerfile '^ *[^#]*/documentserver/MODIFICATIONS.txt \\$'
-# Supervisor programs derived from Docker-DocumentServer's config/supervisor/ds/ and the nginx
-# includes split from document-server-package's http-common.conf.m4 carry our notice
-for conf in "$docker"/../configs/standalone/supervisor/ds-*.conf "$docker"/../configs/orchestrated/nginx/includes/http-{common,upstream}.conf; do
-  grep -qx '# Modified by Euro-Office contributors, see MODIFICATIONS.txt' "$conf" \
-    || { echo "FAIL: ${conf##*/} lacks the Euro-Office modification notice"; fail=1; }
+# Unchanged copies of Docker-Docs (REUSE.toml): the licence gate doesn't read them, so an edit
+# must move them to the aggregate annotation and add our notice
+root="$docker/../.."
+for pinned in build/configs/orchestrated/nginx/nginx.conf:76b20716c025ded4026693305c0ca902251065b3 \
+  build/scripts/orchestrated/sqlplus:34335646333754914aaea785f6b5d5fe29bdd38f; do
+  [[ $(git hash-object "$root/${pinned%%:*}") == "${pinned##*:}" ]] \
+    || { echo "FAIL: ${pinned%%:*} is no longer upstream's copy: add our notice and move it to the aggregate annotation in REUSE.toml"; fail=1; }
 done
 
 [[ $fail == 0 ]] && echo "licence-records tests passed"
