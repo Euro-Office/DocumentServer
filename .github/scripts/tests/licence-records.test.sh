@@ -33,10 +33,10 @@ for repo in $repos; do
   need packages.bake.Dockerfile "^ *COPY $repo/MODIFICATIONS.txt +/src/$repo/\$"
 done
 need packages.bake.Dockerfile '^ *COPY MODIFICATIONS.txt +/src/$'
-# The release regenerates the full record of every combined part
-records=$(sed -n 's/^ *submodules: //p' "$docker/../../.github/workflows/release.yml")
+# Every build regenerates the full record of every combined part
+records=$(sed -n 's/^ *submodules: \(\. \)/\1/p' "$docker/../../.github/workflows/build.yml")
 [[ $records == ". $repos document-server-package" ]] \
-  || { echo "FAIL: release.yml writes records for '$records', the package combines '. $repos document-server-package'"; fail=1; }
+  || { echo "FAIL: build.yml writes records for '$records', the package combines '. $repos document-server-package'"; fail=1; }
 [[ -f $docker/../../MODIFICATIONS.txt ]] || { echo "FAIL: no MODIFICATIONS.txt in this repository"; fail=1; }
 need packages.bake.Dockerfile '^ *SOURCE_ROOT=/src$'
 # Third-party lists and texts document-server-package appends to 3rd-Party.txt and license/<repo>/
