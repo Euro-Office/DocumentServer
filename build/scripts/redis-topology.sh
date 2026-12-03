@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-FileCopyrightText: Euro-Office contributors
+
 
 # Shared Redis topology parsing, node-redis option construction, and final
 # NODE_CONFIG merging used by both image entrypoints. Keep this file

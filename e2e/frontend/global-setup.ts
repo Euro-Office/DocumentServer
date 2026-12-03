@@ -1,3 +1,8 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-only
+ * SPDX-FileCopyrightText: Euro-Office contributors
+ */
+
 import { spawnSync } from 'child_process';
 import { CONTAINER_NAME, HOST_PORT } from './constants';
 

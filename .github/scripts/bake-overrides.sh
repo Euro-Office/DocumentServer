@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-FileCopyrightText: Euro-Office contributors
+
 # Prints the docker/bake-action `set` lines that every build workflow needs, as
 # a multi-line $GITHUB_OUTPUT value named "set":
 #

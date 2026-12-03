@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-FileCopyrightText: Euro-Office contributors
+
 # Helpers for the upgrade-path job in ci.yml. Sourced, not executed: the two
 # steps that boot a container run in separate shells and both need `boot`.
 #
