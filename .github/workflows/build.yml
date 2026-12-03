@@ -21,11 +21,6 @@ on:
         required: false
         default: false
         type: boolean
-      licence-records:
-        description: 'Put the artifact licence-records (release.yml) over the MODIFICATIONS.txt of the submodules'
-        required: false
-        default: false
-        type: boolean
     outputs:
       is_stable:
         value: ${{ jobs.build.outputs.is_stable }}
@@ -126,6 +121,22 @@ jobs:
   #              (euro-office → GitHub Release, nextcloud-office → artifact for
   #              the publish-nextcloud-* jobs)
   # ─────────────────────────────────────────────────────────────
+  # The committed MODIFICATIONS.txt of this repository (.) and each submodule
+  # is only a note; every build ships the full records of the pinned commits.
+  licence-records:
+    runs-on: ${{ github.event.repository.private && 'self-hosted' || 'ubuntu-latest' }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: Euro-Office/.github/actions/licence@main # zizmor: ignore[unpinned-uses] organization action, pins the tooling itself
+        with:
+          mode: record
+          submodules: . core sdkjs web-apps server sdkjs-forms document-server-package
+
   # Without a package of the pinned core yet, wait for core's CI instead of building core
   wait-for-core:
     needs: scope
@@ -138,7 +149,7 @@ jobs:
 
   build:
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || github.event.repository.private && 'self-hosted' || 'ubuntu-latest' }}
-    needs: [scope, wait-for-core]
+    needs: [scope, wait-for-core, licence-records]
     outputs:
       # Identical in every matrix leg (depends on the ref only), so it does
       # not matter which leg writes it last.
@@ -174,8 +185,7 @@ jobs:
           token: ${{ secrets.EURO_OFFICE_MIRROR_TOKEN || github.token }}
           persist-credentials: false
 
-      - name: Put in the licence records of this release
-        if: inputs.licence-records
+      - name: Put in the licence records of this build
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: licence-records

@@ -35,31 +35,13 @@ env:
   NEXTCLOUD_RELEASES_IMAGE: ghcr.io/nextcloud-releases/office-documentserver
 
 jobs:
-  # The committed MODIFICATIONS.txt of this repository (.) and each submodule
-  # is only a note; the packages ship the full records of the pinned commits.
-  licence-records:
-    runs-on: [self-hosted, ubuntu-latest]
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: Euro-Office/.github/actions/licence@main # zizmor: ignore[unpinned-uses] organization action, pins the tooling itself
-        with:
-          mode: record
-          submodules: . core sdkjs web-apps server sdkjs-forms document-server-package
-
   build:
-    needs: licence-records
     permissions:
       contents: read
       packages: write
     uses: $/.github/workflows/build.yml
     with:
       full: true
-      licence-records: true
     secrets:
       EURO_OFFICE_MIRROR_TOKEN: ${{ secrets.EURO_OFFICE_MIRROR_TOKEN }}
       NEXTCLOUD_USER: ${{ secrets.NEXTCLOUD_USER }}
