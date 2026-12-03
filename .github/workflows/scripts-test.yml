@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-FileCopyrightText: Euro-Office contributors
+
 name: Scripts test
 
 # Runs every test in .github/scripts/tests: the CI scripts and the

@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-FileCopyrightText: Euro-Office contributors
+
 # Triaging a community issue means:
 # - Check that it is understandable and reproducible; if details are missing,
 #   ask the reporter and add `needs info`

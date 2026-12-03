@@ -1,3 +1,8 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-only
+ * SPDX-FileCopyrightText: Euro-Office contributors
+ */
+
 import { test, expect } from '@playwright/test';
 import { editorApi, openNewEditor } from '../helpers';
 

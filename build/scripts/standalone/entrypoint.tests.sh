@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-FileCopyrightText: Euro-Office contributors
+
 # Run from the repository root:
 #   bash build/scripts/standalone/entrypoint.tests.sh
 #   bash build/scripts/standalone/entrypoint.tests.sh --services [existing-image]
