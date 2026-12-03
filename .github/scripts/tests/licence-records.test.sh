@@ -21,6 +21,10 @@ if [[ -f $makefile ]]; then
   # shellcheck disable=SC2016 # a literal Makefile line
   parts=$(sed -n 's/^MODIFICATIONS_PARTS ?= $(foreach repo,\([^,]*\),.*/\1/p' "$makefile")
   [[ $parts == "$repos" ]] || { echo "FAIL: $makefile combines '$parts', the Dockerfile copies '$repos'"; fail=1; }
+  # This repository's own part, from SOURCE_ROOT itself
+  # shellcheck disable=SC2016 # a literal Makefile line
+  grep -q '^MODIFICATIONS_PARTS ?= .* $(SOURCE_ROOT)/MODIFICATIONS.txt ' "$makefile" \
+    || { echo "FAIL: $makefile does not combine this repository's MODIFICATIONS.txt"; fail=1; }
 else
   echo "skip: no $makefile, not comparing with its parts"
 fi
@@ -28,6 +32,12 @@ fi
 for repo in $repos; do
   need packages.bake.Dockerfile "^ *COPY $repo/MODIFICATIONS.txt +/src/$repo/\$"
 done
+need packages.bake.Dockerfile '^ *COPY MODIFICATIONS.txt +/src/$'
+# The release regenerates the full record of every combined part
+records=$(sed -n 's/^ *submodules: //p' "$docker/../../.github/workflows/release.yml")
+[[ $records == ". $repos document-server-package" ]] \
+  || { echo "FAIL: release.yml writes records for '$records', the package combines '. $repos document-server-package'"; fail=1; }
+[[ -f $docker/../../MODIFICATIONS.txt ]] || { echo "FAIL: no MODIFICATIONS.txt in this repository"; fail=1; }
 need packages.bake.Dockerfile '^ *SOURCE_ROOT=/src$'
 # Third-party lists and texts document-server-package appends to 3rd-Party.txt and license/<repo>/
 for repo in core web-apps sdkjs; do
