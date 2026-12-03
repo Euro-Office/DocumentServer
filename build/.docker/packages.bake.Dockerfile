@@ -49,8 +49,9 @@ FROM ubuntu:24.04 AS package
     # Upstream packaging repo
     COPY document-server-package/ /document-server-package/
 
-    # Modification records of the sibling submodules, combined into the
-    # packages' MODIFICATIONS.txt (document-server-package combine-modifications.sh)
+    # Modification records of this repository and the sibling submodules, combined
+    # into the packages' MODIFICATIONS.txt (document-server-package combine-modifications.sh)
+    COPY MODIFICATIONS.txt             /src/
     COPY core/MODIFICATIONS.txt        /src/core/
     COPY sdkjs/MODIFICATIONS.txt       /src/sdkjs/
     COPY web-apps/MODIFICATIONS.txt    /src/web-apps/
