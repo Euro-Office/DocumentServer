@@ -42,6 +42,11 @@ done
 need bundle.bake.Dockerfile '^ *COPY --from=server \$\{BUILD_ROOT\}/licenses +/build/documentserver/server/license/server/$'
 need orchestrated.bake.Dockerfile '^ *[^#]*/documentserver/license *$'
 need orchestrated.bake.Dockerfile '^ *[^#]*/documentserver/MODIFICATIONS.txt \\$'
+# Supervisor programs derived from Docker-DocumentServer's config/supervisor/ds/ carry our notice
+for conf in "$docker"/../configs/standalone/supervisor/ds-*.conf; do
+  grep -qx '# Modified by Euro-Office contributors, see MODIFICATIONS.txt' "$conf" \
+    || { echo "FAIL: ${conf##*/} lacks the Euro-Office modification notice"; fail=1; }
+done
 
 [[ $fail == 0 ]] && echo "licence-records tests passed"
 exit "$fail"
