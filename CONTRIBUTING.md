@@ -54,7 +54,7 @@ General rules:
 - Prefer no feature over a broken one
 - Keep changes separate and small. Bigger PR’s are harder to review and merge, so split where you can in smaller steps. 
   - For example, if you need an API change for a bigger improvement, get the API change in first.
-- And all contributions should be fully compliant with the AGPLv3 or compatible open source licenses we use! Do we want any?
+- And all contributions should be fully compliant with AGPL-3.0-only with the additional terms in `LICENSE`, or compatible open source licenses we use! Do we want any?
 
 ## Pull requests 
 
@@ -123,7 +123,7 @@ Euro-Office allows contributions made with the help of AI tools. You are the aut
 * **Accountability:** You must be able to explain, defend, and modify every line you submit. If a reviewer asks why something works a certain way, "the AI wrote it" is not an answer.
 * **Communication:** PR descriptions, review comments, and issue reports must be written in your own words. This applies throughout the review process — passing reviewer feedback to an AI and posting whatever comes out is not acceptable.
 * **Quality:** AI output must be reviewed, cleaned up, and tested by you before submission. New features must be tested on a live instance by you, not by an agent. Code that has never been executed, or that shifts debugging work onto maintainers, will not be accepted.
-* **Licensing:** Ensure AI-generated code contains no material incompatible with the AGPLv3 or the license of any third-party component you are contributing to.
+* **Licensing:** Ensure AI-generated code contains no material incompatible with AGPL-3.0-only with the additional terms in `LICENSE`, or the license of any third-party component you are contributing to.
 * **Sign-off:** Only the human contributor may add the `Signed-off-by` trailer. An agent must never sign off on your behalf.
 
 For the full policy including autonomous agent rules, security reports, and beginner issues, read the [AI Contribution Policy][aipolicy].
