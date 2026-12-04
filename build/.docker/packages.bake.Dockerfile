@@ -20,6 +20,7 @@ FROM ubuntu:24.04 AS package
     ARG BRANDING_DIR
     ARG PRODUCT_VERSION
     ARG BUILD_NUMBER=0
+    ARG BUILD_COMMITS
     ARG OUT_BASE="/build/package/out"
     ARG BUNDLE_BASE="/build/bundle"
     ARG OUT_DIR="${BUNDLE_BASE}/${COMPANY_NAME_LOW}/documentserver"
@@ -80,6 +81,7 @@ FROM ubuntu:24.04 AS package
             BUILD_OUTPUT_DIR="${OUT_BASE}" \
             PRODUCT_VERSION="${PRODUCT_VERSION}" \
             BUILD_NUMBER="${BUILD_NUMBER}" \
+            BUILD_COMMITS="${BUILD_COMMITS}" \
             SOURCE_ROOT=/src
 
     RUN mkdir -p /packages && \
