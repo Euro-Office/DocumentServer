@@ -39,6 +39,10 @@ records=$(sed -n 's/^ *submodules: \(\. \)/\1/p' "$docker/../../.github/workflow
   || { echo "FAIL: build.yml writes records for '$records', the package combines '. $repos document-server-package'"; fail=1; }
 [[ -f $docker/../../MODIFICATIONS.txt ]] || { echo "FAIL: no MODIFICATIONS.txt in this repository"; fail=1; }
 need packages.bake.Dockerfile '^ *SOURCE_ROOT=/src$'
+# NOTICE names the commits of the build (document-server-package's BUILD_COMMITS)
+need ../docker-bake.hcl '^ *BUILD_COMMITS += "\$\{BUILD_COMMITS\}"$'
+need packages.bake.Dockerfile '^ *ARG BUILD_COMMITS$'
+need packages.bake.Dockerfile '^ *BUILD_COMMITS="\$\{BUILD_COMMITS\}" \\$'
 # Third-party lists and texts document-server-package appends to 3rd-Party.txt and license/<repo>/
 for repo in core web-apps sdkjs; do
   need packages.bake.Dockerfile "^ *COPY $repo/3DPARTY.md +/src/$repo/\$"
