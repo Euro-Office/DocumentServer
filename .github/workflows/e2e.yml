@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-FileCopyrightText: Euro-Office contributors
+
 name: E2E
 
 # Runs the Playwright tests against the image the calling run built: the
@@ -20,7 +23,7 @@ env:
 
 jobs:
   e2e:
-    runs-on: self-hosted
+    runs-on: ${{ github.event.repository.private && 'self-hosted' || 'ubuntu-latest' }}
     permissions:
       contents: read
       packages: read

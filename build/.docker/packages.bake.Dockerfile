@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-FileCopyrightText: Euro-Office contributors
+
 # ==============================================================================
 # MODULE DOCKERFILE
 # This file is not meant to be built standalone. It is consumed by the 
@@ -17,6 +20,7 @@ FROM ubuntu:24.04 AS package
     ARG BRANDING_DIR
     ARG PRODUCT_VERSION
     ARG BUILD_NUMBER=0
+    ARG BUILD_COMMITS
     ARG OUT_BASE="/build/package/out"
     ARG BUNDLE_BASE="/build/bundle"
     ARG OUT_DIR="${BUNDLE_BASE}/${COMPANY_NAME_LOW}/documentserver"
@@ -49,6 +53,22 @@ FROM ubuntu:24.04 AS package
     # Upstream packaging repo
     COPY document-server-package/ /document-server-package/
 
+    # Modification records of this repository and the sibling submodules, combined
+    # into the packages' MODIFICATIONS.txt (document-server-package combine-modifications.sh)
+    COPY MODIFICATIONS.txt             /src/
+    COPY core/MODIFICATIONS.txt        /src/core/
+    COPY sdkjs/MODIFICATIONS.txt       /src/sdkjs/
+    COPY web-apps/MODIFICATIONS.txt    /src/web-apps/
+    COPY server/MODIFICATIONS.txt      /src/server/
+    COPY sdkjs-forms/MODIFICATIONS.txt /src/sdkjs-forms/
+    # Third-party lists and licence texts (3rd-Party.txt, license/<repo>/)
+    COPY core/3DPARTY.md               /src/core/
+    COPY core/LICENSES/                /src/core/LICENSES/
+    COPY web-apps/3DPARTY.md           /src/web-apps/
+    COPY web-apps/LICENSES/            /src/web-apps/LICENSES/
+    COPY sdkjs/3DPARTY.md              /src/sdkjs/
+    COPY sdkjs/LICENSES/               /src/sdkjs/LICENSES/
+
     ### Branding
     COPY --from=brand-icons /[d]ocument-server-package /document-server-package/
 
@@ -60,14 +80,17 @@ FROM ubuntu:24.04 AS package
             BRANDING_DIR="." \
             BUILD_OUTPUT_DIR="${OUT_BASE}" \
             PRODUCT_VERSION="${PRODUCT_VERSION}" \
-            BUILD_NUMBER="${BUILD_NUMBER}"
+            BUILD_NUMBER="${BUILD_NUMBER}" \
+            BUILD_COMMITS="${BUILD_COMMITS}" \
+            SOURCE_ROOT=/src
 
     RUN mkdir -p /packages && \
         find /document-server-package/deb          -name "*.deb" -exec cp -v {} /packages/ \;  && \
+        find /document-server-package/deb          -name "*.ddeb" -exec cp -v {} /packages/ \;  && \
         find /document-server-package/rpm/builddir -name "*.rpm" -exec cp -v {} /packages/ \;
 
 #### PACKAGES OUTPUT ####
 # Scratch stage so `docker build --target packages -o <dir>` extracts only
-# the finished .deb and .rpm files.
+# the finished .deb and .rpm files, plus the .ddeb with the core symbols.
 FROM scratch AS packages
     COPY --from=package /packages/ /

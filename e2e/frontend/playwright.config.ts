@@ -1,3 +1,8 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-only
+ * SPDX-FileCopyrightText: Euro-Office contributors
+ */
+
 import { defineConfig, devices } from '@playwright/test';
 import { DEFAULT_BASE_URL } from './constants';
 import { TEST_TIMEOUT } from './timeouts';
