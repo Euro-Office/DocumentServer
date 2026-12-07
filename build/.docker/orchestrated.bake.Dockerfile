@@ -33,6 +33,7 @@ FROM fedora:43 AS ds-base
                     libnsl \
                     nano \
                     gettext \
+                    util-linux \
                     nginx \
                     httpd-tools \
                     wget \
@@ -228,6 +229,7 @@ FROM ds-base AS docs
             /var/www/$COMPANY_NAME_LOW/config \
             /var/lib/$COMPANY_NAME_LOW/documentserver/App_Data/docbuilder && \
         chown -R ds:ds /var/lib/$COMPANY_NAME_LOW/documentserver /var/www/$COMPANY_NAME_LOW/config && \
+        chown ds:ds /var/www/$COMPANY_NAME_LOW/documentserver/server/FileConverter/bin && \
         find \
             /var/www/$COMPANY_NAME_LOW/documentserver/fonts \
             -type f ! \
