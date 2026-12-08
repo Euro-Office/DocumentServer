@@ -1,10 +1,13 @@
-import { test, type Page } from '@playwright/test';
+// SPDX-FileCopyrightText: 2026 Euro-Office contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+
+import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { mkdirSync, writeFileSync } from 'fs';
 import { openNewEditor } from './helpers';
 
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
+// Report only until baselines land: the summary is attached to the Playwright report.
 async function scan(page: Page, name: string) {
   const { violations } = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
   const summary = violations.map((v) => ({
@@ -14,25 +17,25 @@ async function scan(page: Page, name: string) {
     nodes: v.nodes.length,
     targets: v.nodes.slice(0, 5).map((n) => n.target.join(' >> ')),
   }));
-  mkdirSync('a11y-report', { recursive: true });
-  writeFileSync(`a11y-report/${name}.json`, JSON.stringify(summary, null, 2));
+  await test.info().attach(`a11y-${name}`, {
+    body: JSON.stringify(summary, null, 2),
+    contentType: 'application/json',
+  });
 }
 
-test('example page', async ({ page }) => {
-  await page.goto('/example/');
-  await scan(page, 'example');
-});
-
-for (const [editor, ext] of [
-  ['word', /\.docx/],
-  ['cell', /\.xlsx/],
-  ['slide', /\.pptx/],
+for (const [editor, ext, tag] of [
+  ['word', /\.docx/, '@document'],
+  ['cell', /\.xlsx/, '@spreadsheet'],
+  ['slide', /\.pptx/, '@presentation'],
 ] as const) {
-  test(`${editor} editor`, async ({ page }) => {
+  test(`${editor} editor`, { tag: [tag, '@regression'] }, async ({ page }) => {
     const { editorPage, frame } = await openNewEditor(page, `a.try-editor.${editor}`, ext);
     await scan(editorPage, `${editor}-toolbar`);
-    await frame.locator('#fm-btn-info, .btn-file, [data-tab="file"]').first().click();
-    await editorPage.waitForTimeout(1000);
+
+    const fileTab = frame.locator('a[role="tab"]#file');
+    await expect(fileTab).toBeVisible();
+    await fileTab.click();
+    await expect(frame.locator('#file-menu-panel')).toBeVisible();
     await scan(editorPage, `${editor}-filemenu`);
   });
 }
