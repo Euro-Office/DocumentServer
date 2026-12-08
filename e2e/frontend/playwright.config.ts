@@ -23,7 +23,11 @@ export default defineConfig({
   workers: 4,
   retries: 1,
   // Tests tagged @ignore are skipped everywhere. Set E2E_INCLUDE_IGNORED=1 to run them.
-  grepInvert: process.env.E2E_INCLUDE_IGNORED ? undefined : /@ignore/,
+  // The @a11y scans run on demand only. Set E2E_A11Y=1 to run them.
+  grepInvert: [
+    ...(process.env.E2E_INCLUDE_IGNORED ? [] : [/@ignore/]),
+    ...(process.env.E2E_A11Y ? [] : [/@a11y/]),
+  ],
   outputDir: '../test-results',
   reporter: [['list'], ['html', { open: 'never', outputFolder: '../playwright-report' }]],
   globalSetup: require.resolve('./global-setup'),

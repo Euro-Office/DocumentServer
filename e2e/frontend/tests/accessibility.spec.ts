@@ -8,6 +8,7 @@ import { openNewEditor } from './helpers';
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
 // Report only until baselines land: the summary is attached to the Playwright report.
+// Tagged @a11y, so only runs with E2E_A11Y=1 (see playwright.config.ts).
 async function scan(page: Page, name: string) {
   const { violations } = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
   const summary = violations.map((v) => ({
@@ -28,7 +29,7 @@ for (const [editor, ext, tag] of [
   ['cell', /\.xlsx/, '@spreadsheet'],
   ['slide', /\.pptx/, '@presentation'],
 ] as const) {
-  test(`${editor} editor`, { tag: [tag, '@regression'] }, async ({ page }) => {
+  test(`Accessibility - ${editor} editor`, { tag: [tag, '@a11y'] }, async ({ page }) => {
     const { editorPage, frame } = await openNewEditor(page, `a.try-editor.${editor}`, ext);
     await scan(editorPage, `${editor}-toolbar`);
 
