@@ -10,6 +10,7 @@ import { APIRequestContext, Browser, FrameLocator, Page, expect } from '@playwri
 import { DEFAULT_BASE_URL } from '../constants';
 import {
   DOCUMENT_SAVED,
+  EDITOR_CONTENT_READ,
   EDITOR_IFRAME_ATTACH,
   EDITOR_LOAD,
   STORED_FILE_POLL_INTERVAL,
@@ -33,8 +34,12 @@ async function waitForEditorReady(editorPage: Page, urlExt: RegExp) {
 
   const frame = editorPage.frameLocator(EDITOR_IFRAME);
   await expect(frame.locator('#loading-mask')).toBeHidden({ timeout: EDITOR_LOAD });
+  // The editor shows a second mask while it opens the document. Clicking before
+  // it is gone is blocked, and the click would retry until the whole test times
+  // out, so wait for it here and fail with a clear message instead.
+  await expect(frame.locator('.asc-loadmask')).toHaveCount(0, { timeout: EDITOR_LOAD });
 
-  await frame.locator('#editor_sdk').click();
+  await frame.locator('#editor_sdk').click({ timeout: EDITOR_CONTENT_READ });
   return frame;
 }
 
