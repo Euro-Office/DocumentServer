@@ -1,5 +1,87 @@
 # Changelog
 
+## v9.3.9-rc.1
+
+### Features
+
+* core: 3rdparty: fetch Sparkle and WinSparkle for the desktop updater by backportbot[bot] in [core#522](https://github.com/Euro-Office/core/pull/522)
+
+### Bug fixes
+
+* DocumentServer: docker: ship licence and notice files in the docs image by backportbot[bot] in [DocumentServer#631](https://github.com/Euro-Office/DocumentServer/pull/631)
+* DocumentServer: docker: start with empty bind mounts and use branded paths (#578) by backportbot[bot] in [DocumentServer#634](https://github.com/Euro-Office/DocumentServer/pull/634)
+* DocumentServer: docker: hand secrets to jq, sed and htpasswd outside their arguments (#575) by backportbot[bot] in [DocumentServer#635](https://github.com/Euro-Office/DocumentServer/pull/635)
+* server: wopi: support SharePoint SE (Authorization header, editnew for templates) by backportbot[bot] in [server#91](https://github.com/Euro-Office/server/pull/91)
+* server: harden conversion requests, saved-file downloads, converter environment and direct requests by backportbot[bot] in [server#104](https://github.com/Euro-Office/server/pull/104)
+* web-apps: mobile: don't add the safe area below the toolbar when embedding (sse, pe, ve) (#339) by backportbot[bot] in [web-apps#497](https://github.com/Euro-Office/web-apps/pull/497)
+* web-apps: build: keep same-named sources in the embed bundles by backportbot[bot] in [web-apps#498](https://github.com/Euro-Office/web-apps/pull/498)
+* web-apps: build: generate sprites before deploy-common copies them by backportbot[bot] in [web-apps#495](https://github.com/Euro-Office/web-apps/pull/495)
+* web-apps: background-only-plugins: create missing toolbar button by backportbot[bot] in [web-apps#496](https://github.com/Euro-Office/web-apps/pull/496)
+* web-apps: l10n: same German word for ignoring a spelling (#412) by backportbot[bot] in [web-apps#499](https://github.com/Euro-Office/web-apps/pull/499)
+* web-apps: l10n: add Danish watermark texts (#400) by backportbot[bot] in [web-apps#500](https://github.com/Euro-Office/web-apps/pull/500)
+* web-apps: show document strings as text in dialogs and link warnings by chrip in [web-apps#542](https://github.com/Euro-Office/web-apps/pull/542)
+* sdkjs: cell: keep the sheet header and footer when printing with json params by backportbot[bot] in [sdkjs#287](https://github.com/Euro-Office/sdkjs/pull/287)
+* sdkjs: cell: keep each sheet's fit to page when printing with json params by backportbot[bot] in [sdkjs#292](https://github.com/Euro-Office/sdkjs/pull/292)
+* sdkjs: cell: 🐛 make pasting a tall vertical merge linear in its height by backportbot[bot] in [sdkjs#293](https://github.com/Euro-Office/sdkjs/pull/293)
+* sdkjs: pdf: image stamps no longer crash when they are added (#216) by backportbot[bot] in [sdkjs#295](https://github.com/Euro-Office/sdkjs/pull/295)
+* sdkjs: pdf: name the trigger types the builder API's field actions use by backportbot[bot] in [sdkjs#296](https://github.com/Euro-Office/sdkjs/pull/296)
+* sdkjs: cell: stop CELL("protect") from compiling the cell style (#189) by backportbot[bot] in [sdkjs#305](https://github.com/Euro-Office/sdkjs/pull/305)
+* sdkjs: word: a paragraph border no longer spreads to the empty lines around it (#217) by backportbot[bot] in [sdkjs#299](https://github.com/Euro-Office/sdkjs/pull/299)
+* sdkjs: word: start a table on a new page when its first cell breaks before (#283) by backportbot[bot] in [sdkjs#298](https://github.com/Euro-Office/sdkjs/pull/298)
+* sdkjs: word: do not count list bullets as words (#212) by backportbot[bot] in [sdkjs#300](https://github.com/Euro-Office/sdkjs/pull/300)
+* sdkjs: cell: autofit all selected rows (#214) by backportbot[bot] in [sdkjs#301](https://github.com/Euro-Office/sdkjs/pull/301)
+* sdkjs: word: add up paragraph spacing under doNotUseHTMLParagraphAutoSpacing (#191) by backportbot[bot] in [sdkjs#303](https://github.com/Euro-Office/sdkjs/pull/303)
+* sdkjs: common: metric twins for Times, Courier and their aliases (#186) by backportbot[bot] in [sdkjs#304](https://github.com/Euro-Office/sdkjs/pull/304)
+* sdkjs: word: no second page break after a section moved by footnotes (#251) by backportbot[bot] in [sdkjs#297](https://github.com/Euro-Office/sdkjs/pull/297)
+* sdkjs: cell: stop CELL("prefix") from compiling the cell style (#249) by backportbot[bot] in [sdkjs#302](https://github.com/Euro-Office/sdkjs/pull/302)
+* sdkjs: cell: open workbooks with rich value fallbacks, no TypeErrors on bad formula flags by backportbot[bot] in [sdkjs#294](https://github.com/Euro-Office/sdkjs/pull/294)
+* sdkjs: pdf: run custom form scripts in an isolated worker by backportbot[bot] in [sdkjs#336](https://github.com/Euro-Office/sdkjs/pull/336)
+* core: RtfFile: free the OLE buffer when objdata is empty by juliusknorr in [core#497](https://github.com/Euro-Office/core/pull/497)
+* core: rtf: reserve room for the terminator in the lexer read buffer by backportbot[bot] in [core#490](https://github.com/Euro-Office/core/pull/490)
+* core: rtf: Fix token parsing EOF and getc ungetc after EOF by backportbot[bot] in [core#491](https://github.com/Euro-Office/core/pull/491)
+* core: docx-renderer: repeat odd-length dash arrays instead of reading past the end by backportbot[bot] in [core#492](https://github.com/Euro-Office/core/pull/492)
+* core: PdfFile: free pCodes on DrawText early returns by backportbot[bot] in [core#493](https://github.com/Euro-Office/core/pull/493)
+* core: odf: give columns without a style the default width in the xlsx import by backportbot[bot] in [core#494](https://github.com/Euro-Office/core/pull/494)
+* core: scientific format matching and add regression tests by backportbot[bot] in [core#495](https://github.com/Euro-Office/core/pull/495)
+* core: rtf: RTF shape border color mapping (#83) by backportbot[bot] in [core#498](https://github.com/Euro-Office/core/pull/498)
+* core: docfile: bound FKP reads in the DOC binary parser by backportbot[bot] in [core#488](https://github.com/Euro-Office/core/pull/488)
+* core: fontengine: don't read past the font thumbnail buffer by juliusknorr in [core#538](https://github.com/Euro-Office/core/pull/538)
+* core: RtfFile: stop RTF form fields from aborting the import by juliusknorr in [core#540](https://github.com/Euro-Office/core/pull/540)
+* core: PdfFile: keep glyph ids outside the font out of the subset by backportbot[bot] in [core#489](https://github.com/Euro-Office/core/pull/489)
+* core: OOXML/Binary: validate the CSV import code page by juliusknorr in [core#541](https://github.com/Euro-Office/core/pull/541)
+* core: OdfFile: keep empty styled cells and rows, and the cells next to merged ranges, in XLSX -> ODS by backportbot[bot] in [core#543](https://github.com/Euro-Office/core/pull/543)
+* core: xmlsec: check PKCS#7 signatures against the signed data by backportbot[bot] in [core#566](https://github.com/Euro-Office/core/pull/566)
+* core: x2t: stop XLSX -> XLS crashes on unresolved drawings and charts by juliusknorr in [core#539](https://github.com/Euro-Office/core/pull/539)
+* core: TxtFile: clang-tidy cleanup and read-buffer leak fix by juliusknorr in [core#537](https://github.com/Euro-Office/core/pull/537)
+* document-server-integration: example: fetch callback links from the internal address by backportbot[bot] in [document-server-integration#25](https://github.com/Euro-Office/document-server-integration/pull/25)
+* document-server-package: Pluginmanager script not installed due to rebranding by backportbot[bot] in [document-server-package#34](https://github.com/Euro-Office/document-server-package/pull/34)
+* document-server-package: package: restore the Section 7(a) warranty term in debian/copyright by backportbot[bot] in [document-server-package#36](https://github.com/Euro-Office/document-server-package/pull/36)
+* document-server-package: package: ship the plugin manager for every brand by backportbot[bot] in [document-server-package#35](https://github.com/Euro-Office/document-server-package/pull/35)
+
+### Performance
+
+* core: doctrenderer: convert texture metafiles once by backportbot[bot] in [core#496](https://github.com/Euro-Office/core/pull/496)
+* document-server-package: nginx: compress responses to proxied requests by backportbot[bot] in [document-server-package#37](https://github.com/Euro-Office/document-server-package/pull/37)
+
+### Other changes
+
+* DocumentServer: ci: sync conventional-commits workflow from organization template by backportbot[bot] in [DocumentServer#636](https://github.com/Euro-Office/DocumentServer/pull/636)
+* DocumentServer: ci(release): move latest only for the highest stable tag by backportbot[bot] in [DocumentServer#642](https://github.com/Euro-Office/DocumentServer/pull/642)
+* web-apps: ci: sync conventional-commits workflow from organization template by backportbot[bot] in [web-apps#501](https://github.com/Euro-Office/web-apps/pull/501)
+* sdkjs: ci: run checks on PRs to stable-* branches (backport of #117) by juliusknorr in [sdkjs#306](https://github.com/Euro-Office/sdkjs/pull/306)
+* core: ci: sync conventional-commits workflow from organization template by backportbot[bot] in [core#499](https://github.com/Euro-Office/core/pull/499)
+* document-server-package: ci: sync conventional-commits workflow from organization template by backportbot[bot] in [document-server-package#38](https://github.com/Euro-Office/document-server-package/pull/38)
+
+### Compare to v9.3.8
+
+* DocumentServer: <https://github.com/Euro-Office/DocumentServer/compare/8f3597157ce1...ed023b42b5e6>
+* server: <https://github.com/Euro-Office/server/compare/2e7a2a131061...6bf61ce9defa>
+* web-apps: <https://github.com/Euro-Office/web-apps/compare/f8d4506c130d...322de7741310>
+* sdkjs: <https://github.com/Euro-Office/sdkjs/compare/a1b8cac5d1bc...167ae72242ee>
+* core: <https://github.com/Euro-Office/core/compare/0c489c97a84c...71e97af29efe>
+* document-server-integration: <https://github.com/Euro-Office/document-server-integration/compare/aedcb528d5f7...9261399c935f>
+* document-server-package: <https://github.com/Euro-Office/document-server-package/compare/7be57e6f967d...8bd2496707f9>
+
 ## v9.3.8
 
 ### Features
