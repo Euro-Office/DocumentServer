@@ -1,3 +1,8 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-only
+ * SPDX-FileCopyrightText: Euro-Office contributors
+ */
+
 import { test, expect, Page } from '@playwright/test';
 import { openNewEditor, editorApi, downloadStoredFile, saveAndReopen } from '../helpers';
 import { DOCUMENT_SAVED } from '../../timeouts';

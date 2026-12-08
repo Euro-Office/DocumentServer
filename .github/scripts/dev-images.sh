@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-FileCopyrightText: Euro-Office contributors
+
 # Helpers for .github/workflows/dev-images.yml and dev-images-cleanup.yml.
 #
 #   dev-images.sh slug <branch>      print the image tag slug of a dev/* branch

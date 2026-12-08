@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Euro-Office contributors
+# Modified by Euro-Office contributors, see MODIFICATIONS.txt
+
 ARG POSTGRES_VERSION="15"
 ARG MYSQL_VERSION="latest"
 ARG MARIADB_VERSION="latest"
@@ -30,6 +33,7 @@ FROM fedora:43 AS ds-base
                     libnsl \
                     nano \
                     gettext \
+                    util-linux \
                     nginx \
                     httpd-tools \
                     wget \
@@ -186,6 +190,7 @@ FROM ds-base AS docs
     COPY --from=ds-service \
         /var/www/$COMPANY_NAME_LOW/documentserver/LICENSE* \
         /var/www/$COMPANY_NAME_LOW/documentserver/NOTICE \
+        /var/www/$COMPANY_NAME_LOW/documentserver/MODIFICATIONS.txt \
         /var/www/$COMPANY_NAME_LOW/documentserver/3rd-Party.txt \
         /var/www/$COMPANY_NAME_LOW/documentserver/
     COPY --from=ds-service \
@@ -224,6 +229,7 @@ FROM ds-base AS docs
             /var/www/$COMPANY_NAME_LOW/config \
             /var/lib/$COMPANY_NAME_LOW/documentserver/App_Data/docbuilder && \
         chown -R ds:ds /var/lib/$COMPANY_NAME_LOW/documentserver /var/www/$COMPANY_NAME_LOW/config && \
+        chown ds:ds /var/www/$COMPANY_NAME_LOW/documentserver/server/FileConverter/bin && \
         find \
             /var/www/$COMPANY_NAME_LOW/documentserver/fonts \
             -type f ! \

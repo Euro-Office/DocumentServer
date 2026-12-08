@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: Euro-Office contributors
+# Modified by Euro-Office contributors, see MODIFICATIONS.txt
+
 set -e
 
 # --------------------------------------------------------------------
@@ -25,7 +28,10 @@ if [[ -n ${LOG_LEVEL} ]]; then
 fi
 
 if [[ -n ${LOG_TYPE} ]]; then
-  sed 's/\("type"\:\) "pattern"/\1 "'$LOG_TYPE'"/' -i /etc/$COMPANY_NAME/documentserver/log4js/production.json
+  log_layout=$LOG_TYPE
+  [[ $LOG_TYPE == pattern ]] && log_layout=patternWithTokens
+  sed -Ei 's/("type":[[:space:]]*")pattern(WithTokens)?"/\1'"$log_layout"'"/' \
+    "/etc/$COMPANY_NAME/documentserver/log4js/production.json"
 fi
 
 if [[ -n ${LOG_PATTERN} ]]; then
@@ -150,6 +156,9 @@ export NODE_CONFIG='{
   },
   "runtimeConfig": {
     "filePath": "/var/www/'${COMPANY_NAME}'/config/runtime.json"
+  },
+  "security": {
+    "allowLocalNetworkAccessIframes": '${ALLOW_LOCAL_NETWORK_ACCESS_IFRAMES:-false}'
   },
   "services": {
     "CoAuthoring": {

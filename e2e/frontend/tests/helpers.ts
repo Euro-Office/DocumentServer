@@ -1,3 +1,8 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-only
+ * SPDX-FileCopyrightText: Euro-Office contributors
+ */
+
 import { createHash, randomUUID } from 'crypto';
 import { readFile } from 'fs/promises';
 import { join } from 'path';

@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-FileCopyrightText: Euro-Office contributors
+
 # Run from the repository root:
 #   bash build/scripts/orchestrated/docker-entrypoint.tests.sh
 # Requires Bash, jq, GNU timeout, and standard Linux utilities. Runs without
