@@ -6,8 +6,10 @@ import {
   cleanUpStoredFiles,
   clickUserInUsersMenu,
   editorApi,
+  foreignCursorCount,
   openCoAuthorEditor,
   openStoredEditor,
+  selectedText,
   uniqueFileName,
   uploadStoredFile,
 } from '../helpers';
@@ -59,6 +61,10 @@ test.describe('Presentation editor - users menu', { tag: ['@presentation', '@reg
         await mark.keyboard.press('Tab');
         await mark.keyboard.press('Enter');
         await mark.keyboard.type('Mark');
+        // Positive control of the keys above: the text is in the shape.
+        await mark.keyboard.press('Control+A');
+        expect(await selectedText(mark)).toBe('Mark');
+        await mark.keyboard.press('ArrowRight');
 
         // Positive control: John is on the first slide.
         expect(await editorApi(john, (api) => api.getCurrentPage())).toBe(0);
@@ -73,7 +79,7 @@ test.describe('Presentation editor - users menu', { tag: ['@presentation', '@reg
         }).toPass({ timeout: 30_000 });
       });
 
-      await test.step('In the slide master view, a jump to Mark changes nothing', async () => {
+      await test.step('In the slide master view, a click on Mark changes nothing', async () => {
         // The view lists the masters and layouts, so a slide number names one of them.
         await editorApi(john, (api) => {
           const w = window as unknown as {
@@ -83,20 +89,24 @@ test.describe('Presentation editor - users menu', { tag: ['@presentation', '@reg
           api.goToPage(0);
         });
         await expect.poll(() => editorApi(john, (api) => api.asc_IsMasterMode())).toBe(true);
-        const result = await editorApi(john, (api) => {
-          // Mark is the only co-author whose cursor John knows.
-          const w = window as unknown as {
-            AscCommon: { CollaborativeEditing: { m_aForeignCursors: Record<string, unknown> } };
-          };
-          const ids = Object.keys(w.AscCommon.CollaborativeEditing.m_aForeignCursors);
-          return {
-            ids: ids.length,
-            moved: api.asc_moveToUserCursor(ids[0]),
-            page: api.getCurrentPage(),
+        // Positive control: John knows Mark's cursor, as for the jump above.
+        expect(await foreignCursorCount(john)).toBe(1);
+
+        // Record each answer of the editor to the menu, to see that the click reached it.
+        await editorApi(john, (api) => {
+          const moveToUserCursor = api.asc_moveToUserCursor;
+          api.e2eMoves = [];
+          api.asc_moveToUserCursor = function (id: string) {
+            const moved = moveToUserCursor.call(api, id);
+            api.e2eMoves.push(moved);
+            return moved;
           };
         });
-        // Positive control: John knows Mark's cursor, as for the jump above.
-        expect(result).toEqual({ ids: 1, moved: false, page: 0 });
+        await clickUserInUsersMenu(frame, 'Mark Pottato');
+        await expect.poll(() => editorApi(john, (api) => api.e2eMoves.length)).toBeGreaterThan(0);
+        expect(await editorApi(john, (api) => api.e2eMoves)).not.toContain(true);
+        expect(await editorApi(john, (api) => api.asc_IsMasterMode())).toBe(true);
+        expect(await editorApi(john, (api) => api.getCurrentPage())).toBe(0);
       });
     } finally {
       await context.close();

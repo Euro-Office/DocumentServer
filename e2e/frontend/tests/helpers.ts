@@ -384,21 +384,29 @@ export async function cleanUpStoredFiles(browser: Browser, fileNames: string[]):
 /**
  * Evaluate a function against the editor's automation API (window.Asc.editor)
  * inside the editor iframe. The function is serialized, so it must be
- * self-contained (no closures over test scope).
+ * self-contained (no closures over test scope): give a value of the test to it
+ * as `arg`.
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export async function editorApi<T>(editorPage: Page, fn: (api: any) => T): Promise<T> {
+export async function editorApi<T, A = undefined>(
+  editorPage: Page,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  fn: (api: any, arg: A) => T,
+  arg?: A,
+): Promise<T> {
   const handle = await editorPage.locator(EDITOR_IFRAME).elementHandle();
   if (!handle) throw new Error('editor iframe not found');
   const frame = await handle.contentFrame();
   if (!frame) throw new Error('editor iframe has no content frame');
 
-  return frame.evaluate((body) => {
-    const w = window as unknown as { Asc?: { editor?: unknown } };
-    const api = w.Asc?.editor;
-    if (!api) throw new Error('window.Asc.editor not available');
-    return new Function('api', `return (${body})(api);`)(api);
-  }, fn.toString());
+  return frame.evaluate(
+    ({ body, arg }) => {
+      const w = window as unknown as { Asc?: { editor?: unknown } };
+      const api = w.Asc?.editor;
+      if (!api) throw new Error('window.Asc.editor not available');
+      return new Function('api', 'arg', `return (${body})(api, arg);`)(api, arg);
+    },
+    { body: fn.toString(), arg },
+  );
 }
 
 export const sha256 = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
@@ -518,13 +526,22 @@ export async function reopenEditor(page: Page, editorUrl: string) {
 export const undoButton = (frame: ReturnType<Page['frameLocator']>) =>
   frame.locator('#slot-btn-undo button').first();
 
-/** Open the users menu in the editor header, unless it is open, and return the entry of a user. */
+/**
+ * Open the users menu in the editor header, unless it is open, and return the
+ * entry of the user with exactly this name.
+ */
 export async function openUsersMenu(frame: ReturnType<Page['frameLocator']>, userName: string) {
-  const entry = frame.locator('.cousers-list li', { hasText: userName });
-  if (!(await frame.locator('.cousers-menu').isVisible())) {
+  const menu = frame.locator('.cousers-menu');
+  if (!(await menu.isVisible())) {
     await frame.locator('#tlb-box-users .btn-users').click();
+    await expect(menu).toBeVisible();
   }
-  return entry;
+  // The first label of an entry is the name. The entry also holds the initials,
+  // and a second label with the count of connections of the user.
+  const name = new RegExp(`^${userName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`);
+  return frame
+    .locator('.cousers-list li')
+    .filter({ has: frame.locator('.user-name > label:first-of-type', { hasText: name }) });
 }
 
 /** Open the users menu in the editor header and click a co-author by name. */
@@ -534,6 +551,70 @@ export async function clickUserInUsersMenu(
 ) {
   await (await openUsersMenu(frame, userName)).click();
 }
+
+/**
+ * A PDF of `pageCount` pages with one line of text each. The sample PDF of the
+ * server is a form, which opens in the document editor. A PDF without form
+ * fields opens in the PDF editor.
+ */
+export function makePlainPdf(pageCount: number): Buffer {
+  const kids = Array.from({ length: pageCount }, (_, i) => `${4 + 2 * i} 0 R`).join(' ');
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    `<< /Type /Pages /Count ${pageCount} /Kids [${kids}] >>`,
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+  ];
+  for (let i = 0; i < pageCount; i++) {
+    const text = `BT /F1 24 Tf 72 720 Td (Page ${i + 1}) Tj ET`;
+    objects.push(
+      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] ' +
+        `/Resources << /Font << /F1 3 0 R >> >> /Contents ${5 + 2 * i} 0 R >>`,
+    );
+    objects.push(`<< /Length ${text.length} >>\nstream\n${text}\nendstream`);
+  }
+  let pdf = '%PDF-1.4\n';
+  const offsets: number[] = [];
+  objects.forEach((body, i) => {
+    offsets.push(pdf.length);
+    pdf += `${i + 1} 0 obj\n${body}\nendobj\n`;
+  });
+  const xref = pdf.length;
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  pdf += offsets.map((offset) => `${String(offset).padStart(10, '0')} 00000 n \n`).join('');
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(pdf, 'latin1');
+}
+
+// Reads of sdkjs internals. The editor API has no public getter for these
+// values. Each read is here, with the sdkjs file that defines it, so that a
+// rename in sdkjs is a change of one line.
+
+/** The cells that the active sheet of a spreadsheet shows (sdkjs cell/view/WorksheetView.js, `visibleRange`). */
+export const visibleCells = (editorPage: Page) =>
+  editorApi<{ c1: number; c2: number; r1: number; r2: number }>(editorPage, (api) => {
+    const range = api.wb.getWorksheet().visibleRange;
+    return { c1: range.c1, c2: range.c2, r1: range.r1, r2: range.r2 };
+  });
+
+/**
+ * The count of co-authors whose cursor the editor knows
+ * (sdkjs common/CollaborativeEditingBase.js, `m_aForeignCursors`).
+ */
+export const foreignCursorCount = (editorPage: Page) =>
+  editorApi<number>(editorPage, () => {
+    const w = window as unknown as {
+      AscCommon: { CollaborativeEditing: { m_aForeignCursors: Record<string, unknown> } };
+    };
+    return Object.keys(w.AscCommon.CollaborativeEditing.m_aForeignCursors).length;
+  });
+
+/** The count of annotations on a page of the PDF editor (sdkjs pdf/src/document.js, `GetPageInfo`). */
+export const pdfAnnotCount = (editorPage: Page, page: number) =>
+  editorApi<number, number>(
+    editorPage,
+    (api, page) => api.getPDFDoc().GetPageInfo(page).annots.length,
+    page,
+  );
 
 /**
  * Read the whole text of the open document: Select All, ask the automation API

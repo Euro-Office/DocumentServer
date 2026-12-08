@@ -10,6 +10,7 @@ import {
   openStoredEditor,
   uniqueFileName,
   uploadStoredFile,
+  visibleCells,
 } from '../helpers';
 import { USERS_MENU_TEST_TIMEOUT } from '../../timeouts';
 
@@ -68,12 +69,8 @@ test.describe('Spreadsheet editor - users menu', { tag: ['@spreadsheet', '@regre
 
           // Mark's cell AB300 (column 27, row 299) is in the cells John sees.
           // The label is no proof of this: for a cell out of view, the editor
-          // draws it at the edge of the view. The API has no getter for the
-          // visible cells, so this reads the worksheet view.
-          const visible = await editorApi(john, (api) => {
-            const range = api.wb.getWorksheet().visibleRange;
-            return { c1: range.c1, c2: range.c2, r1: range.r1, r2: range.r2 };
-          });
+          // draws it at the edge of the view.
+          const visible = await visibleCells(john);
           expect(visible.c1).toBeLessThanOrEqual(27);
           expect(visible.c2).toBeGreaterThanOrEqual(27);
           expect(visible.r1).toBeLessThanOrEqual(299);

@@ -19,7 +19,7 @@ const DOCX = /\.docx/;
 // Remit: the users menu in the header of a co-edited document. A click on a
 // co-author moves the view to that co-author's cursor and shows the name label
 // at the cursor, also for a co-author whose cursor did not move after the own
-// editor opened.
+// editor opened. The look of a co-author in the menu has its own test.
 
 const createdFiles: string[] = [];
 
@@ -67,38 +67,6 @@ test.describe('Document editor - users menu', { tag: ['@document', '@regression'
         // that the label below comes from the click.
         await expect(label).toHaveCount(0);
 
-        // A co-author in the menu looks clickable, and is highlighted under the
-        // mouse as the items of the other menus are.
-        const entry = await openUsersMenu(frame, 'Mark Pottato');
-        // The whole item, with its gap, takes the click.
-        for (const part of [entry, entry.locator('.user-name')]) {
-          expect(await part.evaluate((e) => getComputedStyle(e).cursor)).toBe('pointer');
-        }
-        // The mouse is on the title of the menu, not on an item, before the hover.
-        await frame.locator('#tlb-users-menu-descr').hover();
-        const background = await entry.evaluate((e) => getComputedStyle(e).backgroundColor);
-        await entry.hover();
-        await expect
-          .poll(() => entry.evaluate((e) => getComputedStyle(e).backgroundColor))
-          .not.toBe(background);
-        // The item takes the corner radius of the toolbar buttons of the theme, and has the
-        // same gap on all sides of the user.
-        const buttonRadius = await frame
-          .locator('#id-toolbar-btn-bold')
-          .first()
-          .evaluate((e) => getComputedStyle(e).borderTopLeftRadius);
-        // Positive control: the theme of the test rounds its buttons.
-        expect(buttonRadius).not.toBe('0px');
-        expect(await entry.evaluate((e) => getComputedStyle(e).borderTopLeftRadius)).toBe(
-          buttonRadius,
-        );
-        const gap = await entry.evaluate((e) => {
-          const style = getComputedStyle(e);
-          return [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft];
-        });
-        expect(parseFloat(gap[3])).toBeGreaterThan(0);
-        expect(gap).toEqual([gap[3], gap[3], gap[3], gap[3]]);
-
         // Mark's changes and cursor reach John a moment after the move: retry
         // the click until John sees Mark's page.
         await expect(async () => {
@@ -114,6 +82,54 @@ test.describe('Document editor - users menu', { tag: ['@document', '@regression'
           expect(tip!.y).toBeLessThan(view!.y + view!.height * 0.75);
         }).toPass({ timeout: 30_000 });
       });
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('a co-author in the users menu looks clickable', async ({ page, browser }) => {
+    // So that a loaded server reports the slow step instead of a generic test timeout.
+    test.setTimeout(USERS_MENU_TEST_TIMEOUT);
+    const fileName = await uploadStoredFile(page, uniqueFileName('users-menu-style', 'docx'));
+    createdFiles.push(fileName);
+
+    // John Smith (uid-1) here, Mark Pottato (uid-2) in a second browser context:
+    // the menu lists a co-author only while that co-author has the document open.
+    const { frame } = await openStoredEditor(page, fileName, DOCX, 'uid-1');
+    const { context } = await openCoAuthorEditor(browser, fileName, DOCX, 'uid-2');
+    try {
+      // A co-author in the menu looks clickable, and is highlighted under the
+      // mouse as the items of the other menus are.
+      const entry = await openUsersMenu(frame, 'Mark Pottato');
+      await expect(entry).toBeVisible();
+      // The whole item, with its gap, takes the click.
+      for (const part of [entry, entry.locator('.user-name')]) {
+        expect(await part.evaluate((e) => getComputedStyle(e).cursor)).toBe('pointer');
+      }
+      // The mouse is on the title of the menu, not on an item, before the hover.
+      await frame.locator('#tlb-users-menu-descr').hover();
+      const background = await entry.evaluate((e) => getComputedStyle(e).backgroundColor);
+      await entry.hover();
+      await expect
+        .poll(() => entry.evaluate((e) => getComputedStyle(e).backgroundColor))
+        .not.toBe(background);
+      // The item takes the corner radius of the toolbar buttons of the theme, and has the
+      // same gap on all sides of the user.
+      const buttonRadius = await frame
+        .locator('#id-toolbar-btn-bold')
+        .first()
+        .evaluate((e) => getComputedStyle(e).borderTopLeftRadius);
+      // Positive control: the theme of the test rounds its buttons.
+      expect(buttonRadius).not.toBe('0px');
+      expect(await entry.evaluate((e) => getComputedStyle(e).borderTopLeftRadius)).toBe(
+        buttonRadius,
+      );
+      const gap = await entry.evaluate((e) => {
+        const style = getComputedStyle(e);
+        return [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft];
+      });
+      expect(parseFloat(gap[3])).toBeGreaterThan(0);
+      expect(gap).toEqual([gap[3], gap[3], gap[3], gap[3]]);
     } finally {
       await context.close();
     }

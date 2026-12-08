@@ -6,8 +6,10 @@ import {
   cleanUpStoredFiles,
   clickUserInUsersMenu,
   editorApi,
+  makePlainPdf,
   openCoAuthorEditor,
   openStoredEditor,
+  pdfAnnotCount,
   uniqueFileName,
   uploadStoredFile,
 } from '../helpers';
@@ -20,39 +22,6 @@ const PDF = /\.pdf/;
 // label there. Only the path of a selected object is tested here, not the one
 // of a text cursor.
 
-/**
- * A PDF of `pageCount` pages with one line of text each. The sample PDF of the
- * server is a form, which opens in the document editor; a PDF without form
- * fields opens in the PDF editor.
- */
-function plainPdf(pageCount: number): Buffer {
-  const kids = Array.from({ length: pageCount }, (_, i) => `${4 + 2 * i} 0 R`).join(' ');
-  const objects = [
-    '<< /Type /Catalog /Pages 2 0 R >>',
-    `<< /Type /Pages /Count ${pageCount} /Kids [${kids}] >>`,
-    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
-  ];
-  for (let i = 0; i < pageCount; i++) {
-    const text = `BT /F1 24 Tf 72 720 Td (Page ${i + 1}) Tj ET`;
-    objects.push(
-      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] ' +
-        `/Resources << /Font << /F1 3 0 R >> >> /Contents ${5 + 2 * i} 0 R >>`,
-    );
-    objects.push(`<< /Length ${text.length} >>\nstream\n${text}\nendstream`);
-  }
-  let pdf = '%PDF-1.4\n';
-  const offsets: number[] = [];
-  objects.forEach((body, i) => {
-    offsets.push(pdf.length);
-    pdf += `${i + 1} 0 obj\n${body}\nendobj\n`;
-  });
-  const xref = pdf.length;
-  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
-  pdf += offsets.map((offset) => `${String(offset).padStart(10, '0')} 00000 n \n`).join('');
-  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
-  return Buffer.from(pdf, 'latin1');
-}
-
 const createdFiles: string[] = [];
 
 test.describe('PDF editor - users menu', { tag: ['@pdf', '@regression'] }, () => {
@@ -61,7 +30,11 @@ test.describe('PDF editor - users menu', { tag: ['@pdf', '@regression'] }, () =>
   test('a click on a co-author shows what the co-author edits', async ({ page, browser }) => {
     // So that a loaded server reports the slow step instead of a generic test timeout.
     test.setTimeout(USERS_MENU_TEST_TIMEOUT);
-    const fileName = await uploadStoredFile(page, uniqueFileName('users-menu', 'pdf'), plainPdf(4));
+    const fileName = await uploadStoredFile(
+      page,
+      uniqueFileName('users-menu', 'pdf'),
+      makePlainPdf(4),
+    );
     createdFiles.push(fileName);
 
     // John Smith (uid-1) here, Mark Pottato (uid-2) in a second browser context.
@@ -79,14 +52,10 @@ test.describe('PDF editor - users menu', { tag: ['@pdf', '@regression'] }, () =>
         await expect.poll(() => editorApi(mark, (api) => api.getCurrentPage())).toBe(3);
         // In co-editing the new annotation waits for its lock: retry until it is there.
         await expect(async () => {
-          if (
-            (await editorApi(mark, (api) => api.getPDFDoc().GetPageInfo(3).annots.length)) === 0
-          ) {
+          if ((await pdfAnnotCount(mark, 3)) === 0) {
             await editorApi(mark, (api) => api.AddFreeTextAnnot(0));
           }
-          expect(await editorApi(mark, (api) => api.getPDFDoc().GetPageInfo(3).annots.length)).toBe(
-            1,
-          );
+          expect(await pdfAnnotCount(mark, 3)).toBe(1);
         }).toPass({ intervals: [1_000], timeout: 30_000 });
 
         // Positive control: John is on the first page.
