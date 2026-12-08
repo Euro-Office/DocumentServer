@@ -215,9 +215,17 @@ test.describe('Document editor - final save', { tag: ['@document', '@regression'
       // longer than docservice waits before it saves.
       await expectStoredFileUnchanged(page, editorUrl, before, FINAL_SAVE_QUIET_PERIOD);
 
-      await second.frame.locator('#editor_sdk').click();
-      await typeAtEnd(second.editorPage, TEXT_B);
-      expect(await readDocumentText(second.editorPage)).toBe(BASE + TEXT_A + TEXT_B);
+      // This tab sat in the background while the first one left. Bring it back
+      // and wait until it shows the first tab's edit before typing, so the
+      // keystrokes do not land while the editor is still applying it.
+      await second.editorPage.bringToFront();
+      await expectDocumentText(second, BASE + TEXT_A);
+      await second.editorPage.keyboard.press('Control+End');
+      // insertText skips per-key events, so autocorrect cannot capitalise or split it.
+      await second.editorPage.keyboard.insertText(TEXT_B);
+      await expect
+        .poll(() => readDocumentText(second.editorPage), { timeout: EDITOR_CONTENT_READ })
+        .toBe(BASE + TEXT_A + TEXT_B);
     });
 
     await test.step('the last tab leaves and both edits are saved', async () => {
