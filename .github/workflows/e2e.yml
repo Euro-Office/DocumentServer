@@ -53,6 +53,30 @@ jobs:
           IMAGE: ${{ steps.image.outputs.ref }}
         run: docker pull "$IMAGE"
 
+      # The component repositories test their builds as an overlay on the
+      # nightly, with e2e/overlay.sh. Overlay the image's own sdkjs the same way
+      # and test that image, so a change of the image that breaks the overlay
+      # fails here, before the nightly is published.
+      - name: Overlay the image's own sdkjs
+        id: overlay
+        env:
+          IMAGE: ${{ steps.image.outputs.ref }}
+          OVERLAY_IMAGE: euro-office/documentserver:e2e-overlay-${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          sdkjs=$(docker run --rm --entrypoint sh "$IMAGE" -c \
+            "find /var/www -mindepth 3 -maxdepth 3 -type d -path '/var/www/*/documentserver/sdkjs'")
+          cid=$(docker create "$IMAGE")
+          # Through tar: it keeps the read-only modes of the image, so the
+          # overlay matches the published image, and unlike a plain docker cp
+          # it can fill read-only folders as a user other than root.
+          docker cp "$cid:$sdkjs" - | tar -x -C "$RUNNER_TEMP"
+          docker rm "$cid" > /dev/null
+          sh e2e/overlay.sh "$IMAGE" "$OVERLAY_IMAGE" "$RUNNER_TEMP/sdkjs" --tree . sdkjs
+          # Self-hosted runners must be able to clean the folder up.
+          chmod -R u+w "$RUNNER_TEMP/sdkjs"
+          echo "ref=$OVERLAY_IMAGE" >> "$GITHUB_OUTPUT"
+
       # Only runs the e2e tests, publishes nothing that a poisoned npm cache could reach.
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0 # zizmor: ignore[cache-poisoning]
@@ -72,7 +96,7 @@ jobs:
       - name: Run E2E tests
         working-directory: e2e
         env:
-          E2E_IMAGE: ${{ steps.image.outputs.ref }}
+          E2E_IMAGE: ${{ steps.overlay.outputs.ref }}
         run: npm test
 
       - name: Upload Playwright report
@@ -93,3 +117,10 @@ jobs:
           path: e2e/server-logs/
           if-no-files-found: ignore
           retention-days: 14
+
+      # Self-hosted runners keep their images; one overlay per run adds up.
+      - name: Remove the overlay image
+        if: always()
+        env:
+          OVERLAY_IMAGE: euro-office/documentserver:e2e-overlay-${{ github.run_id }}
+        run: docker image rm -f "$OVERLAY_IMAGE" || true
