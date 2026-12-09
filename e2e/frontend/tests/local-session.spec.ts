@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Euro-Office contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import type { Page } from '@playwright/test';
 import { test, expect } from './diagnostics';
 import { readFileSync } from 'fs';

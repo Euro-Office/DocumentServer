@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Euro-Office contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { test as base, expect } from '@playwright/test';
 
 /**
