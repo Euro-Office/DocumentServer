@@ -1,5 +1,15 @@
 # Changelog
 
+## v9.3.9-rc.2
+
+### Bug fixes
+
+* DocumentServer: ci: read all tags in is-latest.sh before deciding on a prerelease by backportbot[bot] in [DocumentServer#661](https://github.com/Euro-Office/DocumentServer/pull/661)
+
+### Compare to v9.3.9-rc.1
+
+* DocumentServer: <https://github.com/Euro-Office/DocumentServer/compare/6574175b516a...7d0156b23a33>
+
 ## v9.3.9-rc.1
 
 ### Features
