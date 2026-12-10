@@ -37,6 +37,13 @@ const BASE = FIXTURE_TEXT.docx;
 
 const createdFiles: string[] = [];
 
+// Two clicks in quick succession on the blank middle of the page are a
+// double-click, and the editor answers with "click and type": it inserts empty
+// paragraphs down to the click and centres the text. Retried clicks do exactly
+// that, so in the document tests click the corner of the editor area, outside
+// the page, to focus it. A presentation needs the click on the slide itself.
+const FOCUS_CLICK = { position: { x: 5, y: 5 } };
+
 type OpenEditor = { editorPage: Page; frame: FrameLocator };
 
 /** Upload a fixture document under a short name and open it in an editor. */
@@ -56,7 +63,7 @@ async function typeAtEnd(editorPage: Page, text: string) {
  * are retried together as one unit. */
 async function expectDocumentText({ editorPage, frame }: OpenEditor, expected: string) {
   await expect(async () => {
-    await frame.locator('#editor_sdk').click();
+    await frame.locator('#editor_sdk').click(FOCUS_CLICK);
     expect(await readDocumentText(editorPage)).toBe(expected);
   }).toPass({ timeout: EDITOR_CONTENT_READ });
 }
@@ -215,7 +222,7 @@ test.describe('Document editor - final save', { tag: ['@document', '@regression'
       // longer than docservice waits before it saves.
       await expectStoredFileUnchanged(page, editorUrl, before, FINAL_SAVE_QUIET_PERIOD);
 
-      await second.frame.locator('#editor_sdk').click();
+      await second.frame.locator('#editor_sdk').click(FOCUS_CLICK);
       await typeAtEnd(second.editorPage, TEXT_B);
       expect(await readDocumentText(second.editorPage)).toBe(BASE + TEXT_A + TEXT_B);
     });
