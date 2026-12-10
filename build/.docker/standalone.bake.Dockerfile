@@ -97,8 +97,8 @@ RUN apt-get update && \
 # when that list falls behind document-server-package/deb/template/control.m4.
 #
 # DS_PLUGIN_INSTALLATION=false skips the postinst plugin download from the
-# plugin store: the image ships the bundled plugins, and the entrypoint runs
-# the update at start unless PLUGINS_ENABLED=false.
+# plugin store: the image ships the bundled plugins. The entrypoint updates
+# them at start only with PLUGINS_UPDATE_ON_START=true.
 ARG TARGETARCH
 RUN --mount=type=bind,from=packages,target=/mnt/packages \
     (pg_createcluster 16 main || true) && \
