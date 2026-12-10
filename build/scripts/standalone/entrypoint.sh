@@ -39,7 +39,7 @@ LOG_DIRS_HELPER="${LOG_DIRS_HELPER:-$(dirname "$0")/../lib/log-dirs.sh}"
 . "$LOG_DIRS_HELPER"
 require_bool JWT_ENABLED JWT_ENABLED_INBOX JWT_ENABLED_OUTBOX
 normalize_bool JWT_IN_BODY \
-  WOPI_ENABLED PLUGINS_ENABLED METRICS_ENABLED GENERATE_FONTS \
+  WOPI_ENABLED PLUGINS_ENABLED PLUGINS_UPDATE_ON_START METRICS_ENABLED GENERATE_FONTS \
   NGINX_ACCESS_LOG ONLYOFFICE_HTTPS_HSTS_ENABLED \
   USE_UNAUTHORIZED_STORAGE ALLOW_PRIVATE_IP_ADDRESS ALLOW_META_IP_ADDRESS \
   ADMINPANEL_ENABLED EXAMPLE_ENABLED
@@ -132,6 +132,8 @@ REDIS_TOPOLOGY_CONFIGURED=false
 
 WOPI_ENABLED="${WOPI_ENABLED:-false}"
 PLUGINS_ENABLED="${PLUGINS_ENABLED:-true}"
+PLUGINS_UPDATE_ON_START="${PLUGINS_UPDATE_ON_START:-false}"
+PLUGINS_INSTALL="${PLUGINS_INSTALL:-}"
 METRICS_ENABLED="${METRICS_ENABLED:-false}"
 METRICS_HOST="${METRICS_HOST:-localhost}"
 METRICS_PORT="${METRICS_PORT:-8125}"
@@ -764,11 +766,19 @@ if [ "$GENERATE_FONTS" = "true" ] && command -v /usr/bin/documentserver-generate
   /usr/bin/documentserver-generate-allfonts.sh
 fi
 
+# The image ships the bundled plugins. Store updates are opt-in, PLUGINS_INSTALL
+# adds plugins by store name, .plugin URL or path. Both need the plugin store.
+PLUGIN_LIST="${EO_ROOT}/sdkjs-plugins/plugin-list-default.json"
 if [ "$PLUGINS_ENABLED" = "true" ] && command -v documentserver-pluginsmanager.sh >/dev/null 2>&1 \
-   && [ -f "${EO_ROOT}/sdkjs-plugins/plugin-list-default.json" ]; then
+   && { { [ "$PLUGINS_UPDATE_ON_START" = "true" ] && [ -f "$PLUGIN_LIST" ]; } || [ -n "$PLUGINS_INSTALL" ]; }; then
+  # One run after the other: pluginsmanager unpacks into a fixed temporary directory
   (
-    documentserver-pluginsmanager.sh -r false \
-      --update="${EO_ROOT}/sdkjs-plugins/plugin-list-default.json" >/dev/null
+    if [ "$PLUGINS_UPDATE_ON_START" = "true" ] && [ -f "$PLUGIN_LIST" ]; then
+      documentserver-pluginsmanager.sh -r false --update="$PLUGIN_LIST" >/dev/null
+    fi
+    if [ -n "$PLUGINS_INSTALL" ]; then
+      documentserver-pluginsmanager.sh -r false --install="$PLUGINS_INSTALL" >/dev/null
+    fi
     echo "[pluginsmanager] Plugins initialization finished"
   ) &
 fi

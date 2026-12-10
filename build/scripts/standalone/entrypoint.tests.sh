@@ -251,6 +251,47 @@ check_topology env_cluster cluster REDIS_CLUSTER_NODES=cluster-a:7000
 
 if [[ $SERVICE_START == true ]]; then
   echo 'standalone entrypoint Redis service startup: PASS (24 cases)'
+
+  # Plugin store calls at start: none by default, the update only with
+  # PLUGINS_UPDATE_ON_START, PLUGINS_INSTALL passed through, update first.
+  cat >"$TMP_DIR/bin/documentserver-pluginsmanager.sh" <<'EOF'
+#!/bin/sh
+{ printf 'pluginsmanager'; printf ' [%s]' "$@"; echo
+} >>"$ENTRYPOINT_CALLS"
+EOF
+  chmod +x "$TMP_DIR/bin/documentserver-pluginsmanager.sh"
+  check_plugins() {
+    local name=$1 expected=$2
+    shift 2
+    mkdir -p "$TMP_DIR/$name/root/sdkjs-plugins"
+    echo '["html"]' >"$TMP_DIR/$name/root/sdkjs-plugins/plugin-list-default.json"
+    run_entrypoint "$name" PLUGINS_ENABLED=true "$@" >/dev/null
+    local list="$TMP_DIR/$name/root/sdkjs-plugins/plugin-list-default.json"
+    expected=${expected//@LIST@/$list}
+    # The plugin step runs in the background, after the hand-off
+    if [[ -n "$expected" ]]; then
+      for _ in $(seq 50); do
+        grep -Fq 'Plugins initialization finished' "$TMP_DIR/$name/output" && break
+        sleep 0.1
+      done
+    else
+      sleep 1
+    fi
+    local actual
+    actual=$(grep '^pluginsmanager ' "$TMP_DIR/$name/calls" || true)
+    [[ "$actual" == "$expected" ]] || {
+      printf '%s: expected pluginsmanager calls:\n%s\ngot:\n%s\n' "$name" "$expected" "$actual" >&2
+      exit 1
+    }
+  }
+  check_plugins plugins_default ''
+  check_plugins plugins_disabled '' PLUGINS_ENABLED=false PLUGINS_UPDATE_ON_START=true PLUGINS_INSTALL=ai
+  check_plugins plugins_update 'pluginsmanager [-r] [false] [--update=@LIST@]' PLUGINS_UPDATE_ON_START=yes
+  check_plugins plugins_install 'pluginsmanager [-r] [false] [--install=ai, https://example.com/x.plugin]' \
+    'PLUGINS_INSTALL=ai, https://example.com/x.plugin'
+  check_plugins plugins_both $'pluginsmanager [-r] [false] [--update=@LIST@]\npluginsmanager [-r] [false] [--install=ai]' \
+    PLUGINS_UPDATE_ON_START=true PLUGINS_INSTALL=ai
+  echo 'standalone entrypoint plugin startup: PASS (5 cases)'
   exit 0
 fi
 

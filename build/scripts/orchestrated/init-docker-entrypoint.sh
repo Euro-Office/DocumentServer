@@ -23,6 +23,9 @@ while getopts ":fpd" opt; do
 done
 shift $((OPTIND-1))
 
+. /usr/local/lib/euro-office/bool.sh
+normalize_bool PLUGINS_UPDATE_ON_START
+
 cleanup_dir() {
   local dir="$1"
   if [[ -d "$dir" ]]; then
@@ -61,12 +64,20 @@ build_plugins() {
   cleanup_dir "$buffer_dir"
   chmod 755 "$WORK_DIR/sdkjs-plugins"
   if [[ -n "$PLUGINS_LIST_DEFAULT" ]]; then
-    # The list replaces the bundled set, so only the v1/ runtime helpers stay
-    find "$WORK_DIR/sdkjs-plugins" -mindepth 1 -maxdepth 1 -type d ! -name v1 -exec rm -rf -- {} +
+    # The list replaces the bundled set: keep the v1/ helpers and mounted custom plugins
+    find "$WORK_DIR/sdkjs-plugins" -mindepth 1 -maxdepth 1 -type d ! -name v1 \
+      -exec sh -c 'for d; do mountpoint -q "$d" || rm -rf -- "$d"; done' _ {} +
   fi
-  # Not fatal: the bundled plugins are already in place and still get copied
-  /usr/local/bin/documentserver-pluginsmanager.sh -r false -k true --update=\"/var/www/$COMPANY_NAME/documentserver/sdkjs-plugins/plugin-list-default.json\" \
-    || echo -e "\e[0;31m Plugin update failed, keeping the bundled plugins \e[0m"
+  # Store downloads are opt-in, a custom list needs one. Not fatal: whatever is
+  # in place still gets copied
+  if [[ -n "$PLUGINS_LIST_DEFAULT" || "$PLUGINS_UPDATE_ON_START" == "true" ]]; then
+    /usr/local/bin/documentserver-pluginsmanager.sh -r false -k true --update=\"/var/www/$COMPANY_NAME/documentserver/sdkjs-plugins/plugin-list-default.json\" \
+      || echo -e "\e[0;31m Plugin update failed \e[0m"
+  fi
+  if [[ -n "$PLUGINS_INSTALL" ]]; then
+    /usr/local/bin/documentserver-pluginsmanager.sh -r false -k true --install="$PLUGINS_INSTALL" \
+      || echo -e "\e[0;31m Installing $PLUGINS_INSTALL failed \e[0m"
+  fi
   mkdir -p "$buffer_dir"
   cp -ra "$WORK_DIR/sdkjs-plugins" "$buffer_dir/"
   echo -e "\e[0;32m Changed files have been added successfully \e[0m"
