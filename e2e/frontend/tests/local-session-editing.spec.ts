@@ -144,9 +144,40 @@ async function openSingle(
   }, options);
 }
 
+// The editor's layout when its document area stays hidden: element sizes and
+// open dialogs, so a CI log shows what covers or collapses it.
+async function editorLayout(page: Page): Promise<string> {
+  const frame = page.frame({ name: 'frameEditor' });
+  if (!frame) return 'no editor frame';
+  return frame.evaluate(() => {
+    const box = (selector: string) => {
+      const el = document.querySelector(selector);
+      if (!el) return `${selector}: missing`;
+      const r = el.getBoundingClientRect();
+      const style = getComputedStyle(el);
+      return `${selector}: ${Math.round(r.width)}x${Math.round(r.height)} display=${style.display} visibility=${style.visibility}`;
+    };
+    const dialogs = [...document.querySelectorAll<HTMLElement>('.asc-window, .modal-dlg')]
+      .filter((el) => el.offsetParent)
+      .map((el) => `dialog: ${el.innerText.slice(0, 120).replace(/\s+/g, ' ')}`);
+    return [
+      `window: ${window.innerWidth}x${window.innerHeight}`,
+      ...['#viewport', '#toolbar', '#editor_sdk', '#id_main', '#loading-mask'].map(box),
+      ...dialogs,
+    ].join('\n');
+  });
+}
+
 // Types TYPED_TEXT at the end of the document.
 async function typeWithKeyboard(page: Page) {
-  await page.frameLocator(EDITOR_IFRAME).locator('#editor_sdk').click();
+  const editorArea = page.frameLocator(EDITOR_IFRAME).locator('#editor_sdk');
+  try {
+    await editorArea.waitFor({ state: 'visible', timeout: 20_000 });
+  } catch (error) {
+    console.log(`--- editor layout ---\n${await editorLayout(page)}\n--- end ---`);
+    throw error;
+  }
+  await editorArea.click();
   await page.keyboard.press('Control+End');
   await page.keyboard.type(` ${TYPED_TEXT}`);
 }
