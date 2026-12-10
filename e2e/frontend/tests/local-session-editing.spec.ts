@@ -32,12 +32,12 @@ const SINGLE_HOST_PAGE = `<!doctype html>
     <script src="/web-apps/apps/api/documents/api.js"></script>
   </head>
   <body style="margin: 0">
-    <div id="placeholder" style="width: 100vw; height: 100vh"></div>
+    <div style="width: 100vw; height: 100vh"><div id="placeholder"></div></div>
   </body>
 </html>`;
 
-// api.js replaces each placeholder with the editor iframe, so the wrappers
-// are what tells the two editors apart.
+// api.js replaces each placeholder with the editor iframe (height 100%), so
+// the wrappers give it its size and tell the two editors apart.
 const PAIR_HOST_PAGE = `<!doctype html>
 <html>
   <head>
