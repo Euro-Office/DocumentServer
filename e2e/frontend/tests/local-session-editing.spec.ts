@@ -269,11 +269,25 @@ test.describe('Local session editing', () => {
       const text = await documentText(page);
       expect(text).toContain(FIXTURE_TEXT);
       expect(text).toContain(TYPED_TEXT);
-      await expect
-        .poll(() => editorApi(page, (api) => api.isDocumentModified()), {
-          message: 'the document is not modified after the save',
-        })
-        .toBe(false);
+      try {
+        await expect
+          .poll(() => editorApi(page, (api) => api.isDocumentModified()), {
+            message: 'the document is not modified after the save',
+          })
+          .toBe(false);
+      } catch (error) {
+        // Which of sdkjs's conditions keeps the document modified
+        const state = await editorApi(page, (api) => ({
+          canSave: api.canSave,
+          isDocumentModify: api.isDocumentModify,
+          historyHasChanges: (
+            window as unknown as { AscCommon: { History: { Have_Changes(): boolean } } }
+          ).AscCommon.History.Have_Changes(),
+          compositeInput: api.WordControl.m_oLogicDocument.getCompositeInput().isInProgress(),
+        }));
+        console.log(`--- save state ---\n${JSON.stringify(state)}\n--- end ---`);
+        throw error;
+      }
 
       // Saving again exports again, although nothing changed since.
       await editor.save(page);
