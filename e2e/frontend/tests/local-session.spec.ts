@@ -22,7 +22,7 @@ const HOST_PAGE = `<!doctype html>
     <script src="/web-apps/apps/api/documents/api.js"></script>
   </head>
   <body style="margin: 0">
-    <div id="placeholder" style="width: 100vw; height: 100vh"></div>
+    <div style="width: 100vw; height: 100vh"><div id="placeholder"></div></div>
   </body>
 </html>`;
 
