@@ -15,6 +15,13 @@
 # ==============================================================================
 
 
+# Plugin helpers (v1/) and the bundled plugins, from a Euro-Office/plugins release.
+# Bump the version and the checksum together.
+FROM alpine AS plugins
+    ADD --checksum=sha256:ba1a4711437e0fe48886ef0eb677797fa9b6efbc6551ce5f07a20229e94e0273 \
+        https://github.com/Euro-Office/plugins/releases/download/v0.1.0/sdkjs-plugins-v0.1.0.tar.gz /plugins.tar.gz
+    RUN mkdir /out && tar -xzf /plugins.tar.gz -C /out
+
 FROM alpine AS bundle
     ARG BUILD_ROOT=/package
     ARG PRODUCT_NAME_LOW
@@ -41,6 +48,7 @@ FROM alpine AS bundle
     # --- Build stage outputs (change with code) ---
     COPY --from=sdkjs ${BUILD_ROOT} /build/documentserver/
     COPY --from=web-apps ${BUILD_ROOT} /build/documentserver/
+    COPY --from=plugins /out/ /build/documentserver/sdkjs-plugins/
 
     COPY --from=core ${BUILD_ROOT}/bin/ /build/documentserver/server/FileConverter/bin/
     COPY --from=core ${BUILD_ROOT}/tools/ /build/documentserver/server/tools/
