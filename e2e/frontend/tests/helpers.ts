@@ -1,6 +1,21 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-only
+ * SPDX-FileCopyrightText: Euro-Office contributors
+ */
+
 import { createHash, randomUUID } from 'crypto';
-import { APIRequestContext, Browser, Page, expect } from '@playwright/test';
+import { readFile } from 'fs/promises';
+import { join } from 'path';
+import { APIRequestContext, Browser, FrameLocator, Page, expect } from '@playwright/test';
 import { DEFAULT_BASE_URL } from '../constants';
+import {
+  DOCUMENT_SAVED,
+  EDITOR_CONTENT_READ,
+  EDITOR_IFRAME_ATTACH,
+  EDITOR_LOAD,
+  STORED_FILE_POLL_INTERVAL,
+  STORED_FILE_SAVED,
+} from '../timeouts';
 
 const EDITOR_IFRAME = 'iframe[name="frameEditor"]';
 
@@ -15,12 +30,16 @@ async function waitForEditorReady(editorPage: Page, urlExt: RegExp) {
   await expect(editorPage).toHaveURL(urlExt);
 
   const editorIframe = editorPage.locator(EDITOR_IFRAME);
-  await expect(editorIframe).toBeAttached({ timeout: 15_000 });
+  await expect(editorIframe).toBeAttached({ timeout: EDITOR_IFRAME_ATTACH });
 
   const frame = editorPage.frameLocator(EDITOR_IFRAME);
-  await expect(frame.locator('#loading-mask')).toBeHidden({ timeout: 30_000 });
+  await expect(frame.locator('#loading-mask')).toBeHidden({ timeout: EDITOR_LOAD });
+  // The editor shows a second mask while it opens the document. Clicking before
+  // it is gone is blocked, and the click would retry until the whole test times
+  // out, so wait for it here and fail with a clear message instead.
+  await expect(frame.locator('.asc-loadmask')).toHaveCount(0, { timeout: EDITOR_LOAD });
 
-  await frame.locator('#editor_sdk').click();
+  await frame.locator('#editor_sdk').click({ timeout: EDITOR_CONTENT_READ });
   return frame;
 }
 
@@ -94,6 +113,15 @@ export async function createStoredFile(
  */
 export const newFileLink = (ext: string) => `a[href*="fileExt=${ext}"]`;
 
+/**
+ * A short readable name for a test's own document, e.g. `final-save-early-1a2b3c4d.docx`.
+ * The random suffix keeps parallel workers and repeated runs on a long-lived
+ * server from sharing a name, while the file list stays easy to read. Use
+ * uniqueFileName when the name does not need to be read.
+ */
+export const shortFileName = (label: string, ext: string) =>
+  `${label}-${randomUUID().slice(0, 8)}.${ext}`;
+
 /** A name no parallel worker can be handed. See uploadStoredFile. */
 export const uniqueFileName = (label: string, ext: string) => `e2e-${label}-${randomUUID()}.${ext}`;
 
@@ -136,15 +164,71 @@ export async function uploadStoredFile(page: Page, fileName: string): Promise<st
   const sample = await page.request.get(samplePath);
   expect(sample.ok(), `could not read the sample document at ${samplePath}`).toBe(true);
 
+  return postUpload(page, fileName, mimeType, await sample.body());
+}
+
+/**
+ * The whole of the text each `frontend/fixtures/` document holds, so a test can
+ * compare the editor against it exactly rather than by substring.
+ *
+ * Kept in step with FIXTURE_TEXT in `frontend/fixtures/make-fixtures.py`, which
+ * writes those files. Change a string here and you must rebuild them —
+ * uploadFixtureFile fails the test if you did not.
+ */
+export const FIXTURE_TEXT = {
+  docx: 'Euro-Office e2e fixture paragraph',
+  xlsx: 'Euro-Office e2e fixture cell',
+  pptx: 'Euro-Office e2e fixture title',
+  pdf: 'Euro-Office e2e fixture page',
+} as const;
+
+export type FixtureExt = keyof typeof FIXTURE_TEXT;
+
+/**
+ * Upload one of this repo's fixture documents under a name of the caller's
+ * choosing, and return the name it was stored as.
+ *
+ * uploadStoredFile copies a sample the server already ships; this sends a file
+ * whose entire content we know, which is what lets the open-* specs assert the
+ * editor shows the fixture rather than merely that something opened.
+ *
+ * The fixture is checked against FIXTURE_TEXT before it goes up. FIXTURE_TEXT
+ * exists twice — here and in make-fixtures.py — so without this a stale or
+ * rebuilt-from-edited-strings fixture would surface as a content mismatch in
+ * the editor, which reads as an editor bug rather than a fixture one. The
+ * packages are written uncompressed, so a plain byte search is enough.
+ */
+export async function uploadFixtureFile(
+  page: Page,
+  ext: FixtureExt,
+  fileName: string,
+): Promise<string> {
+  const buffer = await readFile(join(__dirname, '..', 'fixtures', `fixture.${ext}`));
+  expect(
+    buffer.includes(FIXTURE_TEXT[ext]),
+    `fixture.${ext} does not contain "${FIXTURE_TEXT[ext]}" — FIXTURE_TEXT here and ` +
+      'in fixtures/make-fixtures.py have drifted, or the fixture needs rebuilding: ' +
+      'python3 -I frontend/fixtures/make-fixtures.py',
+  ).toBe(true);
+  return postUpload(page, fileName, SAMPLE_MIME[ext], buffer);
+}
+
+/** POST a file to the upload endpoint. Returns the name the app stored it
+ * under, which is what the file list is keyed by and need not be the one asked
+ * for. */
+async function postUpload(
+  page: Page,
+  fileName: string,
+  mimeType: string,
+  buffer: Buffer,
+): Promise<string> {
   const response = await page.request.post('/example/upload', {
     multipart: {
-      uploadedFile: { name: fileName, mimeType, buffer: await sample.body() },
+      uploadedFile: { name: fileName, mimeType, buffer },
     },
   });
   expect(response.ok(), `upload of ${fileName} failed`).toBe(true);
 
-  // The app echoes back the name it actually stored, which is the one the file
-  // list will be keyed by.
   const { filename } = (await response.json()) as { filename: string };
   return filename;
 }
@@ -295,7 +379,7 @@ export async function editorApi<T>(editorPage: Page, fn: (api: any) => T): Promi
   }, fn.toString());
 }
 
-const sha256 = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
+export const sha256 = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
 
 /**
  * Download the file an editor URL points at straight from the example app's
@@ -340,19 +424,71 @@ async function storedFileBytes(request: APIRequestContext, fileName: string): Pr
 export async function saveAndReopen(page: Page, editorPage: Page, before: Buffer) {
   const editorUrl = editorPage.url();
   await editorPage.close();
+  await waitForStoredFileChange(page, editorUrl, before);
+  return reopenEditor(page, editorUrl);
+}
 
+/**
+ * Press Ctrl+S and wait until the editor has handed its changes to the server.
+ *
+ * The editor's own unsaved-changes flag is read first because it is set as soon
+ * as the edit is made. The "*" in the example page's title follows a moment
+ * later, so waiting only for it to be absent can pass before it ever appeared,
+ * and a tab closed then loses the edit.
+ */
+export async function saveAndWaitForServer(editorPage: Page) {
+  await editorPage.keyboard.press('Control+s');
+  await expect
+    .poll(() => editorApi(editorPage, (api) => api.asc_isDocumentCanSave()).catch(() => true), {
+      message: 'editor still holds changes the server has not accepted',
+      timeout: DOCUMENT_SAVED,
+    })
+    .toBe(false);
+  await expect(editorPage).not.toHaveTitle(/^\*/, { timeout: DOCUMENT_SAVED });
+}
+
+/** Wait until the file an editor URL points at differs from `before` in storage. */
+export async function waitForStoredFileChange(page: Page, editorUrl: string, before: Buffer) {
   await expect
     .poll(async () => sha256(await downloadStoredFile(page, editorUrl)), {
       message: 'saved file in storage differs from the blank template',
-      timeout: 60_000,
+      timeout: STORED_FILE_SAVED,
     })
     .not.toBe(sha256(before));
+}
 
+/**
+ * Check that the file an editor URL points at stays equal to `before` in storage
+ * for the whole `duration`. A negative check cannot return early, so it has to
+ * watch for as long as a wrongly started save would take.
+ */
+export async function expectStoredFileUnchanged(
+  page: Page,
+  editorUrl: string,
+  before: Buffer,
+  duration: number,
+) {
+  const deadline = Date.now() + duration;
+  let changed = false;
+  await expect
+    .poll(
+      async () => {
+        changed ||= sha256(await downloadStoredFile(page, editorUrl)) !== sha256(before);
+        return changed || Date.now() >= deadline;
+      },
+      { intervals: [STORED_FILE_POLL_INTERVAL], timeout: duration + STORED_FILE_SAVED },
+    )
+    .toBe(true);
+  expect(changed, 'stored file changed while another editor was still connected').toBe(false);
+}
+
+/** Open an editor URL in a new tab of the same context and wait until it has loaded. */
+export async function reopenEditor(page: Page, editorUrl: string) {
   const reopened = await page.context().newPage();
   await reopened.goto(editorUrl);
-  await expect(reopened.locator(EDITOR_IFRAME)).toBeAttached({ timeout: 15_000 });
+  await expect(reopened.locator(EDITOR_IFRAME)).toBeAttached({ timeout: EDITOR_IFRAME_ATTACH });
   const frame = reopened.frameLocator(EDITOR_IFRAME);
-  await expect(frame.locator('#loading-mask')).toBeHidden({ timeout: 30_000 });
+  await expect(frame.locator('#loading-mask')).toBeHidden({ timeout: EDITOR_LOAD });
   return { editorPage: reopened, frame };
 }
 
@@ -372,4 +508,92 @@ export async function readDocumentText(editorPage: Page): Promise<string> {
   const text = await editorApi<string>(editorPage, (api) => api.asc_GetSelectedText());
   await editorPage.keyboard.press('ArrowRight');
   return text.trim();
+}
+
+/**
+ * The cell the grid currently has selected, as the editor reports it.
+ * Returns an "error: ..." string instead of throwing while the iframe is still
+ * settling, so expect.poll retries rather than failing on the first read.
+ */
+export const selectedCellText = (editorPage: Page) =>
+  editorApi(editorPage, (api) => {
+    const info = api.asc_getCellInfo();
+    return info && info.asc_getText ? info.asc_getText() : null;
+  }).catch((e: Error) => `error: ${e.message}`);
+
+/**
+ * Move the spreadsheet selection using the name box. It has an id, so it is the
+ * stable handle — but it also takes keyboard focus, which is why every caller
+ * that types or undoes afterwards presses Ctrl+Home first to get back to the
+ * grid.
+ */
+export const selectCell = async (frame: FrameLocator, cell: string) => {
+  const nameBox = frame.locator('#ce-cell-name');
+  await nameBox.fill(cell);
+  await nameBox.press('Enter');
+};
+
+/**
+ * Select the nth shape on the current slide. Tab walks the selection through
+ * the shapes; on a Title slide shape 1 is the title placeholder and shape 2 the
+ * subtitle.
+ */
+export async function focusShape(editorPage: Page, shapeNumber: number) {
+  // Escape twice: leave text editing, then deselect, so Tab starts from the
+  // first shape whatever state the previous step left behind.
+  await editorPage.keyboard.press('Escape');
+  await editorPage.keyboard.press('Escape');
+  for (let i = 0; i < shapeNumber; i++) {
+    await editorPage.keyboard.press('Tab');
+  }
+}
+
+/**
+ * Put the caret in a shape and select all of its text. Key presses, so it
+ * changes editor state: call it once, never from inside expect.poll.
+ */
+export async function selectShapeText(editorPage: Page, shapeNumber: number) {
+  await focusShape(editorPage, shapeNumber);
+  await editorPage.keyboard.press('Enter');
+  await editorPage.keyboard.press('Control+A');
+}
+
+/**
+ * The current selection, as the editor reports it. Read-only, so this is the
+ * half that is safe to poll. Returns an "error: ..." string rather than
+ * throwing while the iframe is still settling, so a poll retries.
+ * Ctrl+A also selects the paragraph end, so the editor appends a line break.
+ */
+export const selectedText = (editorPage: Page) =>
+  editorApi(editorPage, (api) => api.asc_GetSelectedText())
+    .then((text) => String(text).trim())
+    .catch((e: Error) => `error: ${e.message}`);
+
+/** One-shot read of a shape's text: select, then read. */
+export async function readShape(editorPage: Page, shapeNumber: number) {
+  await selectShapeText(editorPage, shapeNumber);
+  return selectedText(editorPage);
+}
+
+/**
+ * The text of the PDF page on screen: drag the pointer across the canvas to
+ * select everything on it, then read the selection back.
+ *
+ * A drag because the PDF editor has no working Select All — Ctrl+A, the
+ * toolbar's Select all and asc_EditSelectAll each leave the selection empty on
+ * a page it is displaying. Only what is on screen is selected, so this reads a
+ * single page.
+ */
+export async function readPdfPageText(editorPage: Page, frame: FrameLocator): Promise<string> {
+  const box = await frame.locator('#editor_sdk').boundingBox();
+  if (!box) throw new Error('the PDF canvas is not on screen');
+
+  // Inset so the drag starts and ends on the canvas rather than its border.
+  const inset = 5;
+  await editorPage.mouse.move(box.x + inset, box.y + inset);
+  await editorPage.mouse.down();
+  await editorPage.mouse.move(box.x + box.width - inset, box.y + box.height - inset, { steps: 20 });
+  await editorPage.mouse.up();
+
+  return selectedText(editorPage);
 }

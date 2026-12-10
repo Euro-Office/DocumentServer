@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-FileCopyrightText: Euro-Office contributors
+
 # ==============================================================================
 # MODULE DOCKERFILE
 # This file is not meant to be built standalone. It is consumed by the 
@@ -52,7 +55,7 @@ RUN apt-get update && \
     apt-get upgrade -yq && \
     ACCEPT_EULA=Y apt-get install -yq --no-install-recommends \
         postgresql postgresql-client redis-server rabbitmq-server \
-        nginx sudo gdb nginx-extras supervisor jq util-linux \
+        nginx sudo nginx-extras supervisor jq util-linux \
         netcat-openbsd xxd openssl tini && \
     apt-get install -yq \
         adduser ca-certificates certbot coreutils curl libasound2t64 \
@@ -124,7 +127,8 @@ RUN --mount=type=bind,from=packages,target=/mnt/packages \
 # --- Final setup ---
 COPY build/configs/standalone/supervisor/ /etc/supervisor/conf.d/
 COPY --chmod=755 build/scripts/standalone/entrypoint.sh /entrypoint.sh
-COPY build/scripts/lib/bool.sh /usr/local/lib/euro-office/bool.sh
+COPY --chmod=755 build/scripts/redis-topology.sh /usr/local/lib/euro-office/redis-topology.sh
+COPY build/scripts/lib/bool.sh build/scripts/lib/log-dirs.sh /usr/local/lib/euro-office/
 
 # Give the 'ds' service user a writable HOME. supervisord runs as root and does
 # not reset HOME when dropping to user=ds, so without this the node services
@@ -132,9 +136,6 @@ COPY build/scripts/lib/bool.sh /usr/local/lib/euro-office/bool.sh
 # native modules to ~/.cache), disabling image processing. HOME is set per
 # program in the supervisor confs; this just ensures the directory exists.
 RUN mkdir -p /home/ds && chown ds:ds /home/ds
-
-#RUN mkdir -p ${EO_LOG}/docservice ${EO_LOG}/converter \
-#             ${EO_LOG}/adminpanel ${EO_LOG}/metrics
 
 #RUN mkdir -p ${EO_ROOT}/documentserver-example/files
 

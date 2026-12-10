@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-FileCopyrightText: Euro-Office contributors
+
 name: Build
 
 # Builds the Docker images and packages per arch × brand. Called by ci.yml
@@ -31,7 +34,7 @@ on:
         value: ${{ jobs.build.outputs.e2e_image }}
     secrets:
       EURO_OFFICE_MIRROR_TOKEN:
-        required: true
+        required: false
       NEXTCLOUD_USER:
         required: false
       NEXTCLOUD_PASS:
@@ -43,14 +46,15 @@ on:
 
 env:
   REGISTRY: ghcr.io/euro-office
-  CACHE_IMAGE_NAME: documentserver-build-cache
+  # Copies of this repo keep their build cache and e2e images in their own package.
+  CACHE_IMAGE_NAME: documentserver-build-cache${{ github.repository != 'Euro-Office/DocumentServer' && format('-{0}', github.repository_id) || '' }}
   BUILD_NUMBER: dev.1
   BUILD_ROOT: /package
   NEXTCLOUD_RELEASES_IMAGE: ghcr.io/nextcloud-releases/office-documentserver
 
 jobs:
   scope:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.repository.private && 'self-hosted' || 'ubuntu-latest' }}
     permissions: {}
     outputs:
       matrix: ${{ steps.scope.outputs.matrix }}
@@ -61,6 +65,7 @@ jobs:
         id: scope
         env:
           FULL: ${{ inputs.full }}
+          PRIVATE: ${{ github.event.repository.private }}
           BRANDS: |
             [
               {
@@ -87,7 +92,8 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$FULL" == "true" ]]; then
-            arch='["amd64","arm64"]'
+            # Private repos can't use GitHub's arm64 runners.
+            if [[ "$PRIVATE" == "true" ]]; then arch='["amd64"]'; else arch='["amd64","arm64"]'; fi
             brands="$BRANDS"
             targets=packages,standalone,develop,cluster-utils,cluster-example,cluster-docs
           else
@@ -115,6 +121,24 @@ jobs:
   #              (euro-office → GitHub Release, nextcloud-office → artifact for
   #              the publish-nextcloud-* jobs)
   # ─────────────────────────────────────────────────────────────
+  # The committed MODIFICATIONS.txt of this repository (.) and each submodule
+  # is only a note; every build ships the full records of the pinned commits.
+  licence-records:
+    runs-on: ${{ github.event.repository.private && 'self-hosted' || 'ubuntu-latest' }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: Euro-Office/.github/actions/licence@main # zizmor: ignore[unpinned-uses] organization action, pins the tooling itself
+        # Off tags a failed record ships the committed note instead of stopping the build
+        continue-on-error: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        with:
+          mode: record
+          submodules: . core sdkjs web-apps server sdkjs-forms document-server-package
+
   # Without a package of the pinned core yet, wait for core's CI instead of building core
   wait-for-core:
     needs: scope
@@ -126,8 +150,8 @@ jobs:
       nightly: ${{ inputs.nightly }}
 
   build:
-    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
-    needs: [scope, wait-for-core]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || github.event.repository.private && 'self-hosted' || 'ubuntu-latest' }}
+    needs: [scope, wait-for-core, licence-records]
     outputs:
       # Identical in every matrix leg (depends on the ref only), so it does
       # not matter which leg writes it last.
@@ -149,9 +173,10 @@ jobs:
         with:
           path: .
           submodules: recursive
-          token: ${{ secrets.EURO_OFFICE_MIRROR_TOKEN }}
-          # Keep the mirror token out of .git/config; later steps do not
-          # need it.
+          # The submodules are public; the mirror token is only needed in
+          # private copies of this repo. Fork PRs get no secrets.
+          token: ${{ secrets.EURO_OFFICE_MIRROR_TOKEN || github.token }}
+          # Keep the token out of .git/config; later steps do not need it.
           persist-credentials: false
 
       - name: Checkout nextcloud-office-brand repo
@@ -159,8 +184,14 @@ jobs:
         with:
           repository: Euro-Office/nextcloud-office-brand
           path: build/brands/nextcloud-office-brand
-          token: ${{ secrets.EURO_OFFICE_MIRROR_TOKEN }}
+          token: ${{ secrets.EURO_OFFICE_MIRROR_TOKEN || github.token }}
           persist-credentials: false
+
+      - name: Put in the licence records of this build
+        continue-on-error: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: licence-records
 
       - name: Align submodules to requested branches
         shell: bash
@@ -227,6 +258,15 @@ jobs:
           IS_NIGHTLY=${{ inputs.nightly }}
           IS_TAG=${{ startsWith(github.ref, 'refs/tags/') }}
 
+          # Fork PRs get a read-only GITHUB_TOKEN: they read the registry
+          # build cache but cannot write it or push the e2e image, so they
+          # only build. ci.yml skips e2e and upgrade for them.
+          IS_FORK=${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+          echo "is_fork=${IS_FORK}" >> $GITHUB_OUTPUT
+          if [[ "$IS_FORK" == "true" ]]; then
+            echo "::notice::Fork PR: build only, without cache export, image push or e2e."
+          fi
+
           # Registry build cache: every ref reuses its own previous run and
           # falls back to main. Tags need no per-commit key (7b0fb05): release
           # tags are never moved, a content change gets a new version, and
@@ -272,6 +312,7 @@ jobs:
           # Layer dedup keeps the transfer small. Other arches/brands stay
           # cacheonly. The nightly build tests its pushed nightly-amd64.
           if [[ "$IS_TAG" != "true" && "$IS_NIGHTLY" != "true" \
+                && "$IS_FORK" != "true" \
                 && "$BRAND" == "euro-office" \
                 && "$ARCH" == "amd64" ]]; then
             echo "export_image=true" >> $GITHUB_OUTPUT
@@ -281,9 +322,9 @@ jobs:
           if [[ "$IS_NIGHTLY" == "true" ]]; then
             echo "e2e_image=${{ env.REGISTRY }}/documentserver:nightly-amd64" >> $GITHUB_OUTPUT
           elif [[ "${{ github.event_name }}" == "pull_request" ]]; then
-            echo "e2e_image=${{ env.REGISTRY }}/${{ env.CACHE_IMAGE_NAME }}:pr-${{ github.event.pull_request.number }}" >> $GITHUB_OUTPUT
+            echo "e2e_image=${{ env.REGISTRY }}/${CACHE_IMAGE_NAME}:pr-${{ github.event.pull_request.number }}" >> $GITHUB_OUTPUT
           else
-            echo "e2e_image=${{ env.REGISTRY }}/${{ env.CACHE_IMAGE_NAME }}:${REF_NAME}" >> $GITHUB_OUTPUT
+            echo "e2e_image=${{ env.REGISTRY }}/${CACHE_IMAGE_NAME}:${REF_NAME}" >> $GITHUB_OUTPUT
           fi
 
           # Stable release tags are vX.Y.Z (e.g. v9.3.4) and its patch builds
@@ -305,6 +346,11 @@ jobs:
             echo "nc_publish=true"  >> "$GITHUB_OUTPUT"
           else
             echo "nc_publish=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          # Only the canonical repo publishes release images.
+          if [[ "$GITHUB_REPOSITORY" != "Euro-Office/DocumentServer" ]]; then
+            printf '%s\n' images_push=false develop_push=false nc_publish=false >> "$GITHUB_OUTPUT"
           fi
 
           # Parse PRODUCT_VERSION / BUILD_NUMBER from the git tag.
@@ -428,8 +474,10 @@ jobs:
           # Pin every target's build context to the repo root (".." from
           # source ./build). Without this override bake resolves the context
           # to ../../../build and every leg fails with "lstat ../../../build:
-          # no such file or directory". (Note: comments must stay outside the
-          # set: block below, which is parsed line by line.)
+          # no such file or directory". The last line clears every cache-to
+          # for fork PRs; bake applies --set in order, so it must stay last.
+          # (Note: comments must stay outside the set: block below, which is
+          # parsed line by line.)
           set: |
             *.context=..
             core.args.CORE_CCACHE=1
@@ -490,6 +538,7 @@ jobs:
             develop.cache-to=type=registry,ref=${{ env.REGISTRY }}/${{ env.CACHE_IMAGE_NAME }}:${{ steps.meta.outputs.cache_ref }}-${{ matrix.brand.cache_prefix }}develop-buildcache-${{ matrix.arch }},mode=max
             develop.tags=${{ steps.meta.outputs.develop_push == 'true' && format('{0}/{1}:latest-dev-{2}', env.REGISTRY, matrix.brand.image_name, matrix.arch) || '' }}
             develop.output=${{ steps.meta.outputs.develop_push == 'true' && 'type=registry' || 'type=cacheonly' }}
+            ${{ steps.meta.outputs.is_fork == 'true' && '*.cache-to=' || '' }}
         env:
           REGISTRY: ${{ env.REGISTRY }}
           TAG: ${{ steps.meta.outputs.images_tag }}
@@ -542,6 +591,19 @@ jobs:
             build/deploy/packages/*.rpm
           if-no-files-found: error
           retention-days: 1
+
+      # Symbols of the stripped core binaries in the .deb (function names
+      # only, core is built without -g), for perf or heaptrack on the
+      # nightly and release images. The binaries match by build id. On tags
+      # publish-euro-office-release also attaches them to the release.
+      - name: Upload debug symbols as artifact
+        if: matrix.brand.name == 'euro-office' && (inputs.nightly || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/'))
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dbgsym-${{ matrix.arch }}
+          path: build/deploy/packages/*.ddeb
+          if-no-files-found: warn
+          retention-days: ${{ startsWith(github.ref, 'refs/tags/') && 90 || 14 }}
 
       # Lets a release/v* PR or a manual dispatch be tried out before tagging;
       # on tags publish-euro-office-release attaches them to the release.

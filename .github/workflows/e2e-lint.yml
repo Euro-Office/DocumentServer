@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.repository.private && 'self-hosted' || 'ubuntu-latest' }}
     defaults:
       run:
         working-directory: e2e
@@ -35,3 +35,5 @@ jobs:
 
       - run: npm ci
       - run: npm run check
+      - name: Test overlay.sh
+        run: bash overlay.test.sh

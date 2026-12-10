@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Euro-Office contributors
+# Modified by Euro-Office contributors, see MODIFICATIONS.txt
+
 ARG POSTGRES_VERSION="15"
 ARG MYSQL_VERSION="latest"
 ARG MARIADB_VERSION="latest"
@@ -30,9 +33,11 @@ FROM fedora:43 AS ds-base
                     libnsl \
                     nano \
                     gettext \
+                    util-linux \
                     nginx \
                     httpd-tools \
-                    wget -y && \
+                    wget \
+                    jq -y && \
         pip3 install --no-cache-dir redis && \
         wget -O /usr/local/bin/dumb-init https://github.com/Yelp/dumb-init/releases/download/v1.2.5/dumb-init_1.2.5_$(uname -m) && \
         chmod +x /usr/local/bin/dumb-init && \
@@ -111,7 +116,7 @@ FROM ds-base AS docs
         ADMINPANEL_HOST_PORT=localhost:9000 \
         EXAMPLE_HOST_PORT=localhost:3000 \
         NGINX_ACCESS_LOG=off \
-        NGINX_GZIP_PROXIED=off \
+        NGINX_GZIP_PROXIED=any \
         NGINX_CLIENT_MAX_BODY_SIZE=100m \
         NGINX_WORKER_CONNECTIONS=4096 \
         NGINX_WORKER_PROCESSES=1
@@ -185,6 +190,7 @@ FROM ds-base AS docs
     COPY --from=ds-service \
         /var/www/$COMPANY_NAME_LOW/documentserver/LICENSE* \
         /var/www/$COMPANY_NAME_LOW/documentserver/NOTICE \
+        /var/www/$COMPANY_NAME_LOW/documentserver/MODIFICATIONS.txt \
         /var/www/$COMPANY_NAME_LOW/documentserver/3rd-Party.txt \
         /var/www/$COMPANY_NAME_LOW/documentserver/
     COPY --from=ds-service \
@@ -200,6 +206,7 @@ FROM ds-base AS docs
         /var/www/$COMPANY_NAME_LOW/documentserver-example/welcome \
         /var/www/$COMPANY_NAME_LOW/documentserver-example/welcome
     COPY build/scripts/orchestrated/docker-entrypoint.sh build/scripts/orchestrated/proxy-docker-entrypoint.sh /usr/local/bin/
+    COPY build/scripts/redis-topology.sh /usr/local/lib/euro-office/redis-topology.sh
     COPY build/scripts/orchestrated/init-docker-entrypoint.sh /init/
     COPY build/scripts/lib/bool.sh /usr/local/lib/euro-office/bool.sh
     RUN sed 's|\(application\/zip.*\)|\1\n    application\/wasm wasm;|' \
@@ -208,6 +215,7 @@ FROM ds-base AS docs
             -i /etc/nginx/conf.d/ds.conf && \
         sed '/access_log.*/d' -i /etc/nginx/includes/ds-common.conf && \
         sed '/error_log.*/d' -i /etc/nginx/includes/ds-common.conf && \
+        sed '/^\s*gzip_proxied\b/d' -i /etc/nginx/includes/ds-common.conf && \
         echo -e "\ngzip_proxied \$NGINX_GZIP_PROXIED;\n" >> /etc/nginx/includes/ds-common.conf && \
         sed 's/#*\s*\(gzip_static\).*/\1 on;/g' -i /etc/nginx/includes/ds-docservice.conf && \
         sed -i 's/etc\/nginx/tmp\/proxy_nginx/g' /etc/nginx/nginx.conf && \
@@ -222,6 +230,7 @@ FROM ds-base AS docs
             /var/www/$COMPANY_NAME_LOW/config \
             /var/lib/$COMPANY_NAME_LOW/documentserver/App_Data/docbuilder && \
         chown -R ds:ds /var/lib/$COMPANY_NAME_LOW/documentserver /var/www/$COMPANY_NAME_LOW/config && \
+        chown ds:ds /var/www/$COMPANY_NAME_LOW/documentserver/server/FileConverter/bin && \
         find \
             /var/www/$COMPANY_NAME_LOW/documentserver/fonts \
             -type f ! \

@@ -12,6 +12,7 @@ import {
   saveAndReopen,
   undoButton,
 } from '../helpers';
+import { DOCUMENT_SAVED, EDITOR_CONTENT_READ } from '../../timeouts';
 
 const DOCX = /\.docx/;
 const TEXT = 'Euro-Office e2e edit test';
@@ -67,11 +68,11 @@ test.describe(
     test('an edit survives closing and reopening the document', async ({ page }) => {
       // The test is long because the save callback only fires once the tab
       // closes. The budget is sized from the step timeouts inside it rather than
-      // from the ~15 s a healthy run takes: create 45 s + open 45 s + title 30 s
-      // + storage poll 60 s + reopen 45 s + read-back 30 s = 255 s. A tighter
+      // from the ~15 s a healthy run takes: create 75 s + open 75 s + title 30 s
+      // + storage poll 60 s + reopen 75 s + read-back 30 s = 345 s. A tighter
       // budget would fire first on a loaded server and report a generic "test
       // timeout" instead of naming the step that was too slow.
-      test.setTimeout(270_000);
+      test.setTimeout(360_000);
       const fileName = await createStoredFile(page, newFileLink('docx'), DOCX);
       createdFiles.push(fileName);
       const { editorPage } = await openStoredEditor(page, fileName, DOCX);
@@ -88,7 +89,7 @@ test.describe(
         // step along the way and never the assertion. saveAndReopen closes the
         // tab — which is what makes docservice hand the file back — waits until
         // the stored bytes change, then opens the file in a fresh tab.
-        await expect(editorPage).not.toHaveTitle(/^\*/, { timeout: 30_000 });
+        await expect(editorPage).not.toHaveTitle(/^\*/, { timeout: DOCUMENT_SAVED });
         return saveAndReopen(page, editorPage, before);
       });
 
@@ -99,7 +100,7 @@ test.describe(
         await expect(async () => {
           await saved.frame.locator('#editor_sdk').click();
           expect(await readDocumentText(saved.editorPage)).toBe(TEXT);
-        }).toPass({ timeout: 30_000 });
+        }).toPass({ timeout: EDITOR_CONTENT_READ });
       });
     });
   },

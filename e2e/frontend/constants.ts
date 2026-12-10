@@ -1,3 +1,8 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-only
+ * SPDX-FileCopyrightText: Euro-Office contributors
+ */
+
 // Single source of truth for the Docker-managed server location.
 // playwright.config.ts (evaluated before globalSetup) and global-setup.ts
 // both derive from these, so the baseURL fallback can never drift from the

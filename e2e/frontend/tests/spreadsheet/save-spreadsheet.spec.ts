@@ -1,5 +1,11 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-only
+ * SPDX-FileCopyrightText: Euro-Office contributors
+ */
+
 import { test, expect, Page } from '@playwright/test';
 import { openNewEditor, editorApi, downloadStoredFile, saveAndReopen } from '../helpers';
+import { DOCUMENT_SAVED } from '../../timeouts';
 
 // What each cell holds as text.
 const CELLS: [cell: string, text: string][] = [
@@ -17,8 +23,9 @@ const cellText = (editorPage: Page) =>
 
 test.describe('Spreadsheet - add data and save', { tag: ['@spreadsheet', '@regression'] }, () => {
   test('entered cells are saved and survive closing and reopening', async ({ page }) => {
-    // Reloading can need several attempts, so allow more than the default 60s.
-    test.setTimeout(120_000);
+    // One editor open (75 s) plus the save round trip: storage poll 60 s and a
+    // reopen at 75 s. See edit-document.spec.ts for how these are sized.
+    test.setTimeout(270_000);
 
     // 1. Open the example page, click "Spreadsheet" (it has no id, so it is
     //    found by its title) and wait until the new .xlsx editor has finished
@@ -63,7 +70,7 @@ test.describe('Spreadsheet - add data and save', { tag: ['@spreadsheet', '@regre
     const saved = await test.step('save the spreadsheet with Ctrl+S', async () => {
       await editorPage.keyboard.press('Control+Home');
       await editorPage.keyboard.press('Control+S');
-      await expect(editorPage).not.toHaveTitle(/^\*/, { timeout: 30_000 });
+      await expect(editorPage).not.toHaveTitle(/^\*/, { timeout: DOCUMENT_SAVED });
       // The title only reflects the editor's own state. Close the editor so
       // docservice writes the file back, wait for storage to change, and reopen
       // the saved file in a new tab (a reload would be served from cache).

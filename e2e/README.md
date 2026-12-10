@@ -19,18 +19,22 @@ e2e/
 │   ├── playwright.config.ts   Playwright configuration (single `chromium` project, 4 workers)
 │   ├── constants.ts           Host port, container name, default base URL
 │   ├── global-setup.ts        Starts the Docker container, waits for readiness
-│   ├── global-teardown.ts     Removes the container
+│   ├── global-teardown.ts     Saves the server logs, then removes the container
+│   ├── timeouts.ts            The editor wait timeouts and the per-test timeout derived from them
+│   ├── fixtures/              fixture.docx/.xlsx/.pptx/.pdf, and make-fixtures.py which writes them
 │   └── tests/
-│       ├── document/          create-, save-, edit-, delete-document, document-editing
-│       ├── spreadsheet/       create-, save-, edit-, delete-spreadsheet, spreadsheet-formula
-│       ├── presentation/      create-, save-, edit-, delete-presentation, presentation-slides
-│       ├── pdf-form/          create-, save-, edit-, delete-pdf-form
+│       ├── document/          create-, save-, edit-, open-, delete-document, document-editing, save-copy-as
+│       ├── spreadsheet/       create-, save-, edit-, open-, delete-spreadsheet, spreadsheet-formula
+│       ├── presentation/      create-, save-, edit-, open-, delete-presentation, presentation-slides
+│       ├── pdf-form/          create-, save-, edit-, delete-pdf-form, open-pdf
 │       ├── mobile/            mobile-editor
 │       ├── example-page.spec.ts
-│       ├── stored-file-delete.suite.ts  The deletion scenario the four delete-* specs share
-│       └── helpers.ts         Shared openNewEditor, editorApi, downloadStoredFile, saveAndReopen,
-│                              and the stored-file helpers openStoredEditor, createStoredFile,
-│                              uploadStoredFile, uniqueFileName, deleteStoredFile, cleanUpStoredFiles
+│       ├── accessibility.spec.ts         axe WCAG 2.2 AA scans of the editors, report only, run on demand (`@a11y`)
+│       ├── final-save.spec.ts            Final save with several editors closed together, an early reopen and two tabs
+│       ├── stored-file-delete.suite.ts   The deletion scenario the four delete-* specs share
+│       ├── open-stored-fixture.suite.ts  The scenario the four open-* specs share
+│       └── helpers.ts         Shared editor, stored-file, fixture-upload and content-reading
+│                              helpers used by every spec
 ├── eslint.config.mjs          ESLint rules (typescript-eslint + Playwright plugin)
 ├── .prettierrc.json           Prettier rules
 ├── .editorconfig              Indentation and line endings
@@ -38,8 +42,28 @@ e2e/
 ```
 
 The `create-*` and `save-*` specs cover the create-new route (`?fileExt=`); the
-`edit-*` and `delete-*` specs cover a file that is already on the server
-(`?fileName=`), reached by clicking it in "Your documents".
+`edit-*`, `open-*` and `delete-*` specs cover a file that is already on the
+server (`?fileName=`), reached by clicking it in "Your documents".
+
+### Fixtures
+
+The `open-*` specs upload a file from `frontend/fixtures/` and check the editor
+shows exactly what is in it. Each fixture is the smallest valid file of its
+type holding one known string. `make-fixtures.py` writes them from raw XML, and
+the PDF from raw PDF syntax, rather than saving them out of an editor, so a
+fault in our own writer cannot bake itself into the oracle. The strings live in
+`FIXTURE_TEXT` in both that script and `tests/helpers.ts`; change one, change
+the other, then rebuild:
+
+```sh
+python3 -I frontend/fixtures/make-fixtures.py
+```
+
+`uploadFixtureFile` checks each fixture holds its `FIXTURE_TEXT` string before
+uploading it, so drifted strings or a fixture left unrebuilt fail as that,
+rather than as an editor content mismatch. The OOXML packages are stored
+uncompressed and the PDF content stream is left uncompressed, to keep that
+check a plain byte search; they are a few KB either way.
 
 The file store is server-side and shared by every spec (it is keyed by client
 IP) while spec files run in parallel workers, so a spec may only assert on rows
@@ -54,7 +78,7 @@ when running against a long-lived server via `E2E_BASE_URL`.
 
 | Requirement | Version / note                                              |
 | ----------- | ----------------------------------------------------------- |
-| Node.js     | `^20.19`, `^22.13` or `>=24`                                |
+| Node.js     | `^22.13` or `>=24` (`@axe-core/playwright` needs `>=22.12`) |
 | npm         | Bundled with Node.js                                        |
 | Docker      | Required unless `E2E_BASE_URL` points to an existing server |
 
@@ -105,6 +129,12 @@ $env:E2E_BASE_URL = 'http://localhost:8080'; npm test           # PowerShell
 E2E_IMAGE=ghcr.io/euro-office/documentserver:dev E2E_HOST_PORT=9000 npm test
 ```
 
+### Server logs
+
+When the tests start the container themselves, teardown copies its logs into `e2e/server-logs/` before removing it: `container.log` (`docker logs`) plus the contents of `/var/log/euro-office/documentserver` (docservice, converter, nginx, example app). When a test times out waiting for an editor, these show whether the server was slow (conversions queued) or broken (errors). The folder is cleared at the start of each save, so it only holds the last run, and it is gitignored.
+
+In CI it is uploaded as its own artifact, `server-logs-<sha>`, next to `playwright-report-<sha>`. Nothing is saved when you run against your own server with `E2E_BASE_URL`, because the tests do not own that container.
+
 ## Test tags
 
 Every test carries tags, so a subset can be selected with `--grep` instead of by file path. Tags are set with Playwright's `tag` option, usually on the `test.describe` (its tests inherit them):
@@ -119,11 +149,12 @@ test.describe('Document - create new document', { tag: ['@document', '@smoke', '
 | `@mobile`                                            | Extra tag on the mobile-editor tests, next to their area tag |
 | `@smoke`                                             | The fast sanity set, see below                               |
 | `@regression`                                        | The full suite, see below                                    |
+| `@a11y`                                              | Accessibility scans, excluded unless asked for, see below    |
 | `@ignore`                                            | Temporarily excluded from every run, see below               |
 
 ### Rules
 
-- Every test has exactly one area tag and `@regression`. Tests that also qualify for the smoke set add `@smoke`.
+- Every test has exactly one area tag and `@regression` (the `@a11y` scans carry `@a11y` instead of `@regression`). Tests that also qualify for the smoke set add `@smoke`.
 - Tag every new test when you write it. Keep to the area names above: do not introduce a second spelling such as `@sheet` or `@pdf-form`.
 
 **`@smoke`** is a fast check that the basics work on a new build or image, run before the full suite.
@@ -133,6 +164,8 @@ test.describe('Document - create new document', { tag: ['@document', '@smoke', '
 - Run it on every build, image or deploy.
 
 **`@regression`** is the full suite, which checks that existing behaviour has not broken. It includes every test, smoke tests too. Run it before a release, after larger changes, and in CI.
+
+**`@a11y`** marks the axe accessibility scans in `accessibility.spec.ts`. They only attach a violation summary per editor to the Playwright report and assert nothing yet, so `playwright.config.ts` skips them by default (`grepInvert`), in CI too. Set `E2E_A11Y=1` to run them. They will join `@regression` once per-editor baselines and assertions land.
 
 **`@ignore`** marks a test that is temporarily excluded from every run, local and CI, for example because it is flaky or obsolete and waiting for a fix or removal.
 
@@ -154,6 +187,7 @@ npm test -- --list --grep @smoke           # list what would run, without runnin
 
 ```sh
 E2E_INCLUDE_IGNORED=1 npm test -- --grep @ignore   # run only the ignored tests
+E2E_A11Y=1 npm test -- --grep @a11y                # run only the accessibility scans
 ```
 
 ## Code quality
