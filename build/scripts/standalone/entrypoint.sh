@@ -42,7 +42,7 @@ normalize_bool JWT_IN_BODY \
   WOPI_ENABLED PLUGINS_ENABLED METRICS_ENABLED GENERATE_FONTS \
   NGINX_ACCESS_LOG ONLYOFFICE_HTTPS_HSTS_ENABLED \
   USE_UNAUTHORIZED_STORAGE ALLOW_PRIVATE_IP_ADDRESS ALLOW_META_IP_ADDRESS \
-  ADMINPANEL_ENABLED EXAMPLE_ENABLED
+  ADMINPANEL_ENABLED EXAMPLE_ENABLED ACCEPT_MSCOREFONTS_EULA
 
 # --------------------------------------------------------------------
 # Defaults (aligned with upstream run-document-server.sh)
@@ -137,6 +137,7 @@ METRICS_HOST="${METRICS_HOST:-localhost}"
 METRICS_PORT="${METRICS_PORT:-8125}"
 METRICS_PREFIX="${METRICS_PREFIX:-ds.}"
 GENERATE_FONTS="${GENERATE_FONTS:-true}"
+ACCEPT_MSCOREFONTS_EULA="${ACCEPT_MSCOREFONTS_EULA:-false}"
 
 MAX_FILE_SIZE="${MAX_FILE_SIZE:-104857600}"
 
@@ -756,6 +757,31 @@ if [ "$AMQP_HOST" = "localhost" ] && [ -z "${AMQP_URI:-}" ]; then
 fi
 [ "$REDIS_SERVER_HOST"  = "localhost" ] && [ "$REDIS_TOPOLOGY_CONFIGURED" != true ] && service redis-server start
 service nginx start
+
+# --------------------------------------------------------------------
+# Microsoft core fonts, opt-in via ACCEPT_MSCOREFONTS_EULA.
+#
+# The image ships ttf-mscorefonts-installer but not the fonts it
+# downloads. Accepting the Microsoft EULA at image build time would bind
+# every admin who pulls the image to a license they never saw, and the
+# EULA does not allow redistributing the fonts in a published image, so
+# acceptance is per container: with the flag set, this start accepts it
+# on the operator's behalf and downloads the fonts, which the AllFonts
+# generation below picks up in the same boot.
+#
+# A failed download is not fatal to boot: the server still starts and
+# documents fall back to substitute fonts, as without the flag.
+# --------------------------------------------------------------------
+if [ "$ACCEPT_MSCOREFONTS_EULA" = "true" ]; then
+  MSTT_FONTS_DIR=/usr/share/fonts/truetype/msttcorefonts
+  if [ ! -f "$MSTT_FONTS_DIR/Arial.ttf" ]; then
+    echo "ACCEPT_MSCOREFONTS_EULA=true: downloading Microsoft core fonts..."
+    echo "ttf-mscorefonts-installer msttcorefonts/accepted-mscorefonts-eula select true" |
+      debconf-set-selections &&
+      dpkg-reconfigure -f noninteractive ttf-mscorefonts-installer ||
+      echo "WARNING: Microsoft core fonts could not be installed; documents will fall back to substitute fonts." >&2
+  fi
+fi
 
 # --------------------------------------------------------------------
 # Fonts + plugins (background where appropriate).

@@ -250,6 +250,23 @@ check_topology env_sentinel sentinel REDIS_SENTINEL_GROUP_NAME=mymaster REDIS_SE
 check_topology env_cluster cluster REDIS_CLUSTER_NODES=cluster-a:7000
 
 if [[ $SERVICE_START == true ]]; then
+  # The Microsoft core fonts are downloaded only when the operator opts in,
+  # and only until they are present on the container filesystem.
+  config=$(run_entrypoint mscorefonts_not_requested)
+  calls="${config%/conf/effective.json}/calls"
+  assert_call_count "$calls" 0 'dpkg-reconfigure -f noninteractive ttf-mscorefonts-installer'
+
+  config=$(run_entrypoint mscorefonts_opt_in ACCEPT_MSCOREFONTS_EULA=true)
+  calls="${config%/conf/effective.json}/calls"
+  assert_call_count "$calls" 1 'debconf-set-selections'
+  assert_call_count "$calls" 1 'dpkg-reconfigure -f noninteractive ttf-mscorefonts-installer'
+
+  mkdir -p /usr/share/fonts/truetype/msttcorefonts
+  touch /usr/share/fonts/truetype/msttcorefonts/Arial.ttf
+  config=$(run_entrypoint mscorefonts_already_present ACCEPT_MSCOREFONTS_EULA=true)
+  calls="${config%/conf/effective.json}/calls"
+  assert_call_count "$calls" 0 'dpkg-reconfigure -f noninteractive ttf-mscorefonts-installer'
+
   echo 'standalone entrypoint Redis service startup: PASS (24 cases)'
   exit 0
 fi
@@ -605,6 +622,15 @@ for source in local override; do
     exit 1
   fi
 done
+
+# An unrecognized ACCEPT_MSCOREFONTS_EULA value warns and falls back to the
+# default of false instead of failing the start or installing fonts.
+run_entrypoint mscorefonts_invalid ACCEPT_MSCOREFONTS_EULA=maybe >/dev/null
+grep -Fq "ACCEPT_MSCOREFONTS_EULA='maybe' is not a recognized boolean" \
+  "$TMP_DIR/mscorefonts_invalid/output" || {
+  echo 'mscorefonts_invalid: missing warning' >&2
+  exit 1
+}
 
 # Configuration-only mode without an output file says so.
 config_only_dir="$TMP_DIR/config_only_no_output"
