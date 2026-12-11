@@ -23,12 +23,13 @@ e2e/
 │   ├── timeouts.ts            The editor wait timeouts and the per-test timeout derived from them
 │   ├── fixtures/              fixture.docx/.xlsx/.pptx/.pdf, and make-fixtures.py which writes them
 │   └── tests/
-│       ├── document/          create-, save-, edit-, open-, delete-document, document-editing
+│       ├── document/          create-, save-, edit-, open-, delete-document, document-editing, save-copy-as
 │       ├── spreadsheet/       create-, save-, edit-, open-, delete-spreadsheet, spreadsheet-formula
 │       ├── presentation/      create-, save-, edit-, open-, delete-presentation, presentation-slides
 │       ├── pdf-form/          create-, save-, edit-, delete-pdf-form, open-pdf
 │       ├── mobile/            mobile-editor
 │       ├── example-page.spec.ts
+│       ├── accessibility.spec.ts         axe WCAG 2.2 AA scans of the editors, report only, run on demand (`@a11y`)
 │       ├── final-save.spec.ts            Final save with several editors closed together, an early reopen and two tabs
 │       ├── stored-file-delete.suite.ts   The deletion scenario the four delete-* specs share
 │       ├── open-stored-fixture.suite.ts  The scenario the four open-* specs share
@@ -77,7 +78,7 @@ when running against a long-lived server via `E2E_BASE_URL`.
 
 | Requirement | Version / note                                              |
 | ----------- | ----------------------------------------------------------- |
-| Node.js     | `^20.19`, `^22.13` or `>=24`                                |
+| Node.js     | `^22.13` or `>=24` (`@axe-core/playwright` needs `>=22.12`) |
 | npm         | Bundled with Node.js                                        |
 | Docker      | Required unless `E2E_BASE_URL` points to an existing server |
 
@@ -148,11 +149,12 @@ test.describe('Document - create new document', { tag: ['@document', '@smoke', '
 | `@mobile`                                            | Extra tag on the mobile-editor tests, next to their area tag |
 | `@smoke`                                             | The fast sanity set, see below                               |
 | `@regression`                                        | The full suite, see below                                    |
+| `@a11y`                                              | Accessibility scans, excluded unless asked for, see below    |
 | `@ignore`                                            | Temporarily excluded from every run, see below               |
 
 ### Rules
 
-- Every test has exactly one area tag and `@regression`. Tests that also qualify for the smoke set add `@smoke`.
+- Every test has exactly one area tag and `@regression` (the `@a11y` scans carry `@a11y` instead of `@regression`). Tests that also qualify for the smoke set add `@smoke`.
 - Tag every new test when you write it. Keep to the area names above: do not introduce a second spelling such as `@sheet` or `@pdf-form`.
 
 **`@smoke`** is a fast check that the basics work on a new build or image, run before the full suite.
@@ -162,6 +164,8 @@ test.describe('Document - create new document', { tag: ['@document', '@smoke', '
 - Run it on every build, image or deploy.
 
 **`@regression`** is the full suite, which checks that existing behaviour has not broken. It includes every test, smoke tests too. Run it before a release, after larger changes, and in CI.
+
+**`@a11y`** marks the axe accessibility scans in `accessibility.spec.ts`. They only attach a violation summary per editor to the Playwright report and assert nothing yet, so `playwright.config.ts` skips them by default (`grepInvert`), in CI too. Set `E2E_A11Y=1` to run them. They will join `@regression` once per-editor baselines and assertions land.
 
 **`@ignore`** marks a test that is temporarily excluded from every run, local and CI, for example because it is flaky or obsolete and waiting for a fix or removal.
 
@@ -183,6 +187,7 @@ npm test -- --list --grep @smoke           # list what would run, without runnin
 
 ```sh
 E2E_INCLUDE_IGNORED=1 npm test -- --grep @ignore   # run only the ignored tests
+E2E_A11Y=1 npm test -- --grep @a11y                # run only the accessibility scans
 ```
 
 ## Code quality

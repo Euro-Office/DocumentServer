@@ -18,6 +18,7 @@ async function pollUntil(
 ): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
+    assertContainerRunning();
     try {
       if (await isReady(await fetch(url))) {
         console.log(`[global-setup] ${label} passed`);
@@ -31,6 +32,44 @@ async function pollUntil(
   throw new Error(
     `[global-setup] Timed out after ${timeoutMs / 1000}s waiting for ${label} at ${url}`,
   );
+}
+
+// A container whose entrypoint failed never gets healthy: stop waiting and
+// show why, instead of timing out minutes later.
+function assertContainerRunning(): void {
+  if (process.env.E2E_DOCKER_MANAGED !== 'true') return;
+  const state = spawnSync('docker', ['inspect', '-f', '{{.State.Running}}', CONTAINER_NAME], {
+    encoding: 'utf8',
+  });
+  if (state.stdout.trim() === 'true') return;
+  const logs = spawnSync('docker', ['logs', '--tail', '50', CONTAINER_NAME], { encoding: 'utf8' });
+  throw new Error(
+    `[global-setup] container ${CONTAINER_NAME} stopped during startup. Last log lines:\n` +
+      `${logs.stdout}${logs.stderr}`,
+  );
+}
+
+// The editors cannot load without the font list that the entrypoint generates
+// into sdkjs. Without it every test would time out on the loading screen.
+function assertFontsGenerated(): void {
+  const check = spawnSync(
+    'docker',
+    [
+      'exec',
+      CONTAINER_NAME,
+      'sh',
+      '-c',
+      'test -s /var/www/*/documentserver/sdkjs/common/AllFonts.js',
+    ],
+    { encoding: 'utf8' },
+  );
+  if (check.status !== 0) {
+    throw new Error(
+      '[global-setup] sdkjs/common/AllFonts.js is missing or empty in the container: font ' +
+        'generation failed, the editors would not load. See server-logs/container.log.',
+    );
+  }
+  console.log('[global-setup] AllFonts.js generated');
 }
 
 // Succeeds once something accepts TCP connections on 127.0.0.1:HOST_PORT
@@ -143,4 +182,5 @@ export default async function globalSetup(): Promise<void> {
     async (res) => res.ok,
     TIMEOUT_MS,
   );
+  assertFontsGenerated();
 }
