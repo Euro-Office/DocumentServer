@@ -54,7 +54,7 @@ General rules:
 - Prefer no feature over a broken one
 - Keep changes separate and small. Bigger PR’s are harder to review and merge, so split where you can in smaller steps. 
   - For example, if you need an API change for a bigger improvement, get the API change in first.
-- And all contributions should be fully compliant with AGPL-3.0-only with the additional terms in `LICENSE`, or compatible open source licenses we use! Do we want any?
+- By signing off (DCO) you submit your contribution under this repository's license: AGPL-3.0-only with the additional terms in `LICENSE`, and CC BY-SA 4.0 for non-code content (its Section 5). Third-party code keeps its own license, which must be compatible, see [Licensing and sign-off](https://github.com/Euro-Office/.github/blob/main/CONTRIBUTING.md#licensing-and-sign-off)
 
 ## Pull requests 
 
