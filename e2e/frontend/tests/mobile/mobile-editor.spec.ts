@@ -3,7 +3,7 @@
  * SPDX-FileCopyrightText: Euro-Office contributors
  */
 
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../diagnostics';
 import { EDITOR_IFRAME_ATTACH, EDITOR_LOAD } from '../../timeouts';
 
 // Canvas id differs by engine: doc/presentation use #id_viewer, spreadsheet #ws-canvas.
