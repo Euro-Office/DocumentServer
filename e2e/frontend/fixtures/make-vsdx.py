@@ -50,7 +50,7 @@ parts = {
     'visio/_rels/document.xml.rels': rels(
         ('rId1', f'{VISIO_REL}/pages', 'pages/pages.xml'),
         ('rId2', f'{VISIO_REL}/windows', 'windows.xml')),
-    # x2t segfaults on a package without windows.xml
+    # x2t segfaults on a package without windows.xml (Euro-Office/core#609)
     'visio/windows.xml': (
         f'{XML}<Windows xmlns="{NS}" ClientWidth="1000" ClientHeight="800">'
         '<Window ID="0" WindowType="Drawing" Page="0"/></Windows>'),
