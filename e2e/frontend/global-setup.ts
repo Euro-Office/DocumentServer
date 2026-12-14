@@ -119,6 +119,14 @@ export default async function globalSetup(): Promise<void> {
       `${HOST_PORT}:80`,
       '-e',
       'EXAMPLE_ENABLED=true',
+      // The WOPI specs run their own WOPI host next to the tests, which the
+      // container reaches through host.docker.internal: a private address.
+      '-e',
+      'WOPI_ENABLED=true',
+      '-e',
+      'ALLOW_PRIVATE_IP_ADDRESS=true',
+      '--add-host',
+      'host.docker.internal:host-gateway',
       IMAGE,
     ],
     { stdio: 'pipe', encoding: 'utf8' },
