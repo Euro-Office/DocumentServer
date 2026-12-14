@@ -26,10 +26,23 @@ export const EDITOR_CONTENT_READ = 30_000;
 // editor disconnects.
 export const STORED_FILE_SAVED = 60_000;
 
+// How many times an editor tab is loaded before the covered-surface glitch (see
+// waitForEditorReady) is given up on, and how long one click on the editing
+// surface may try before the editor is reloaded.
+export const EDITOR_LOAD_ATTEMPTS = 3;
+export const EDITOR_SURFACE_CLICK = 6_000;
+
+// Opening an editor, reloads included, shares this one budget, so the retries stay
+// within about what TEST_TIMEOUT below allows for an open (a reload and the final
+// focus can run a few seconds over). A reload is only started while at least
+// EDITOR_RELOAD_MIN of it is left, so the editor has time to load again.
+export const EDITOR_READY = EDITOR_IFRAME_ATTACH + EDITOR_LOAD;
+export const EDITOR_RELOAD_MIN = 15_000;
+
 // One test opens at most two editors (create the file, then reopen it from the
 // list); the slack covers the typing and assertions around them.
 const TEST_SLACK = 30_000;
-export const TEST_TIMEOUT = 2 * (EDITOR_IFRAME_ATTACH + EDITOR_LOAD) + TEST_SLACK;
+export const TEST_TIMEOUT = 2 * EDITOR_READY + TEST_SLACK;
 
 // How often a stored file is read while checking that it does not change.
 export const STORED_FILE_POLL_INTERVAL = 1_000;
