@@ -31,6 +31,10 @@ const EDITOR_IFRAME = 'iframe[name="frameEditor"]';
  * refuses to click an element something else covers. The state is set while the
  * editor loads and does not clear by itself, so waiting does not help: a plain
  * click would burn its whole timeout. A few short attempts are enough to tell.
+ *
+ * Not understood yet: 240 plain opens of a blank spreadsheet outside the suite never
+ * showed it, so it has only been seen during full suite runs. No issue is filed
+ * until the covering element has been caught; this is a workaround, not a fix.
  */
 async function clickEditorSurface(frame: FrameLocator, timeout: number): Promise<boolean> {
   try {
@@ -95,7 +99,7 @@ async function waitForEditorReady(
     if (attempt === EDITOR_LOAD_ATTEMPTS || deadline - Date.now() < EDITOR_RELOAD_MIN) break;
     test.info().annotations.push({
       type: 'warning',
-      description: `editor surface was covered by the layout splitter; reloaded the editor (attempt ${attempt})`,
+      description: `editor surface was covered (probably by the layout splitter); reloaded the editor (attempt ${attempt})`,
     });
     await editorPage.reload({ timeout: left(EDITOR_LOAD) });
     await editorPage.waitForLoadState('domcontentloaded');
@@ -103,7 +107,7 @@ async function waitForEditorReady(
 
   test.info().annotations.push({
     type: 'warning',
-    description: `editor surface still covered by the layout splitter after ${attempt} load(s); focused it directly`,
+    description: `editor surface still covered (probably by the layout splitter) after ${attempt} load(s); focused it directly`,
   });
   await frame.locator('#editor_sdk').focus({ timeout: EDITOR_SURFACE_CLICK });
   return frame;

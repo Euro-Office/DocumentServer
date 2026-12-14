@@ -39,6 +39,15 @@ export const EDITOR_SURFACE_CLICK = 6_000;
 export const EDITOR_READY = EDITOR_IFRAME_ATTACH + EDITOR_LOAD;
 export const EDITOR_RELOAD_MIN = 15_000;
 
+// The spreadsheet regression helpers: how long a read of the editor's model may
+// be retried, how long one UI step (a menu entry, a gallery item) gets to show,
+// how long a menu, gallery or panel that sometimes does not open on the first
+// click is retried, and how long a click on an item that is showing may take.
+export const MODEL_READ = 20_000;
+export const UI_STEP = 3_000;
+export const UI_OPEN = 30_000;
+export const UI_CLICK = 10_000;
+
 // One test opens at most two editors (create the file, then reopen it from the
 // list); the slack covers the typing and assertions around them.
 const TEST_SLACK = 30_000;
