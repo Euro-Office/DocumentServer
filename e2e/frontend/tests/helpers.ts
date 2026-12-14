@@ -6,18 +6,44 @@
 import { createHash, randomUUID } from 'crypto';
 import { readFile } from 'fs/promises';
 import { join } from 'path';
-import { APIRequestContext, Browser, FrameLocator, Page, expect } from '@playwright/test';
+import { APIRequestContext, Browser, FrameLocator, Page, expect, test } from '@playwright/test';
 import { DEFAULT_BASE_URL } from '../constants';
 import {
   DOCUMENT_SAVED,
-  EDITOR_CONTENT_READ,
   EDITOR_IFRAME_ATTACH,
   EDITOR_LOAD,
+  EDITOR_LOAD_ATTEMPTS,
+  EDITOR_READY,
+  EDITOR_RELOAD_MIN,
+  EDITOR_SURFACE_CLICK,
   STORED_FILE_POLL_INTERVAL,
   STORED_FILE_SAVED,
 } from '../timeouts';
 
 const EDITOR_IFRAME = 'iframe[name="frameEditor"]';
+
+/**
+ * Click the editing surface to give it keyboard focus. Returns false when the
+ * click cannot land.
+ *
+ * Now and then the editor's layout code leaves the splitter next to the grid
+ * (`.layout-resizer.before`) stretched over the whole grid, and Playwright
+ * refuses to click an element something else covers. The state is set while the
+ * editor loads and does not clear by itself, so waiting does not help: a plain
+ * click would burn its whole timeout. A few short attempts are enough to tell.
+ */
+async function clickEditorSurface(frame: FrameLocator, timeout: number): Promise<boolean> {
+  try {
+    await expect(async () => {
+      await frame.locator('#editor_sdk').click({ timeout: 2_000 });
+    }).toPass({ timeout });
+    return true;
+  } catch (error) {
+    // Only a click that kept failing means "covered"; a closed page is a real error.
+    if (/has been closed/.test(String(error))) throw error;
+    return false;
+  }
+}
 
 /**
  * Wait until a freshly opened editor tab has reached the editor route and the
@@ -28,6 +54,13 @@ const EDITOR_IFRAME = 'iframe[name="frameEditor"]';
  * anything that can fail while the editor loads. The create-new route names the
  * file itself and the name is in that URL, so this is the earliest a caller can
  * take note of a file it has to delete even if the editor never opens.
+ *
+ * If the surface is covered (see clickEditorSurface) the tab is reloaded, which
+ * gives the layout a fresh start and, like a user hitting reload, leaves the
+ * document as it was. Each reload is recorded as a warning on the test, so the
+ * glitch shows in the report rather than being hidden. Should the surface still
+ * be covered after the last load, it is focused directly: keyboard-driven tests
+ * can go on, and a test that needs to click the grid fails with a clear message.
  */
 async function waitForEditorReady(
   editorPage: Page,
@@ -39,17 +72,40 @@ async function waitForEditorReady(
   await editorPage.waitForLoadState('domcontentloaded');
   await expect(editorPage).toHaveURL(urlExt);
 
-  const editorIframe = editorPage.locator(EDITOR_IFRAME);
-  await expect(editorIframe).toBeAttached({ timeout: EDITOR_IFRAME_ATTACH });
+  // Every wait below, reloads included, draws on one budget (see EDITOR_READY).
+  const deadline = Date.now() + EDITOR_READY;
+  const left = (limit: number) => Math.max(1_000, Math.min(limit, deadline - Date.now()));
 
   const frame = editorPage.frameLocator(EDITOR_IFRAME);
-  await expect(frame.locator('#loading-mask')).toBeHidden({ timeout: EDITOR_LOAD });
-  // The editor shows a second mask while it opens the document. Clicking before
-  // it is gone is blocked, and the click would retry until the whole test times
-  // out, so wait for it here and fail with a clear message instead.
-  await expect(frame.locator('.asc-loadmask')).toHaveCount(0, { timeout: EDITOR_LOAD });
+  let attempt = 1;
+  for (; ; attempt++) {
+    await expect(editorPage.locator(EDITOR_IFRAME)).toBeAttached({
+      timeout: left(EDITOR_IFRAME_ATTACH),
+    });
+    await expect(frame.locator('#loading-mask')).toBeHidden({ timeout: left(EDITOR_LOAD) });
+    // The editor shows a second mask while it opens the document. Clicking before
+    // it is gone is blocked, and the click would retry until the whole test times
+    // out, so wait for it here and fail with a clear message instead.
+    await expect(frame.locator('.asc-loadmask')).toHaveCount(0, { timeout: left(EDITOR_LOAD) });
 
-  await frame.locator('#editor_sdk').click({ timeout: EDITOR_CONTENT_READ });
+    // The click always gets its full time, so a slow load cannot make it look covered.
+    if (await clickEditorSurface(frame, EDITOR_SURFACE_CLICK)) return frame;
+
+    // A reload needs time to load again, so none is started late in the budget.
+    if (attempt === EDITOR_LOAD_ATTEMPTS || deadline - Date.now() < EDITOR_RELOAD_MIN) break;
+    test.info().annotations.push({
+      type: 'warning',
+      description: `editor surface was covered by the layout splitter; reloaded the editor (attempt ${attempt})`,
+    });
+    await editorPage.reload({ timeout: left(EDITOR_LOAD) });
+    await editorPage.waitForLoadState('domcontentloaded');
+  }
+
+  test.info().annotations.push({
+    type: 'warning',
+    description: `editor surface still covered by the layout splitter after ${attempt} load(s); focused it directly`,
+  });
+  await frame.locator('#editor_sdk').focus({ timeout: EDITOR_SURFACE_CLICK });
   return frame;
 }
 
