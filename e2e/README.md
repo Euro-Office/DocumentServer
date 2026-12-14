@@ -21,10 +21,12 @@ e2e/
 │   ├── global-setup.ts        Starts the Docker container, waits for readiness
 │   ├── global-teardown.ts     Saves the server logs, then removes the container
 │   ├── timeouts.ts            The editor wait timeouts and the per-test timeout derived from them
-│   ├── fixtures/              fixture.docx/.xlsx/.pptx/.pdf, and make-fixtures.py which writes them
+│   ├── fixtures/              fixture.docx/.xlsx/.pptx/.pdf and blank.xlsx, and make-fixtures.py which writes them
+│   ├── helpers/spreadsheet/   Helpers and the `test` fixture the spreadsheet regression specs share, see below
 │   └── tests/
 │       ├── document/          create-, save-, edit-, open-, delete-document, document-editing, save-copy-as
-│       ├── spreadsheet/       create-, save-, edit-, open-, delete-spreadsheet, spreadsheet-formula
+│       ├── spreadsheet/       create-, save-, edit-, open-, delete-spreadsheet, spreadsheet-formula,
+│       │                      number-formats-dates, sorting-filtering, charts
 │       ├── presentation/      create-, save-, edit-, open-, delete-presentation, presentation-slides
 │       ├── pdf-form/          create-, save-, edit-, delete-pdf-form, open-pdf
 │       ├── mobile/            mobile-editor
@@ -45,13 +47,42 @@ The `create-*` and `save-*` specs cover the create-new route (`?fileExt=`); the
 `edit-*`, `open-*` and `delete-*` specs cover a file that is already on the
 server (`?fileName=`), reached by clicking it in "Your documents".
 
+### Spreadsheet regression specs
+
+The specs added for the spreadsheet regression plan (`number-formats-dates`,
+`sorting-filtering`, `charts`, and the ones that follow) do not use the create-new route.
+Each test uploads `fixtures/blank.xlsx` under a name built from its own title,
+opens only that file, and the `ownFiles` fixture deletes it after the test,
+pass or fail, once the editor tabs are closed and the save has settled. The
+create-new route names files itself and reuses freed names, so a test could be
+handed another test's name; a name we choose is never handed out. Import `test`
+and `expect` from `frontend/helpers/spreadsheet`, not from `@playwright/test`,
+to get the fixture. Cell values are read from the editor's model with
+`readCell` / `expectCell`, which also give the number format and the computed
+value of a formula.
+
+The folder `frontend/helpers/spreadsheet/` is not the same as
+`frontend/tests/helpers.ts`: the first holds what only these specs need, and it
+imports the second for the shared editor and storage helpers. Existing specs keep
+their own ways of reading cells and can move to `readCell` later.
+
+If a test's report carries a `warning` note saying the editor was reloaded, the
+layout splitter covered the editing surface while the editor opened and
+`waitForEditorReady` reloaded the tab (see `tests/helpers.ts`). The test still
+ran; the note only records that the glitch happened. A note about "chart gallery
+data" means the editor briefly lacked the function that builds the chart gallery
+(web-apps#560) and `insertChart` waited for it; the test went on normally, or failed with the
+editor's dialog text if the function never appeared.
+
 ### Fixtures
 
 The `open-*` specs upload a file from `frontend/fixtures/` and check the editor
 shows exactly what is in it. Each fixture is the smallest valid file of its
 type holding one known string. `make-fixtures.py` writes them from raw XML, and
 the PDF from raw PDF syntax, rather than saving them out of an editor, so a
-fault in our own writer cannot bake itself into the oracle. The strings live in
+fault in our own writer cannot bake itself into the oracle. `blank.xlsx` is the
+exception: an empty workbook the spreadsheet regression specs upload once per
+test, so it holds no string. The strings live in
 `FIXTURE_TEXT` in both that script and `tests/helpers.ts`; change one, change
 the other, then rebuild:
 
@@ -147,6 +178,7 @@ test.describe('Document - create new document', { tag: ['@document', '@smoke', '
 | ---------------------------------------------------- | ------------------------------------------------------------ |
 | `@document`, `@spreadsheet`, `@presentation`, `@pdf` | Area: the editor the test exercises. Exactly one per test.   |
 | `@mobile`                                            | Extra tag on the mobile-editor tests, next to their area tag |
+| `@known-bug`                                         | Extra tag on a test that covers an open bug, see below       |
 | `@smoke`                                             | The fast sanity set, see below                               |
 | `@regression`                                        | The full suite, see below                                    |
 | `@a11y`                                              | Accessibility scans, excluded unless asked for, see below    |
@@ -164,6 +196,8 @@ test.describe('Document - create new document', { tag: ['@document', '@smoke', '
 - Run it on every build, image or deploy.
 
 **`@regression`** is the full suite, which checks that existing behaviour has not broken. It includes every test, smoke tests too. Run it before a release, after larger changes, and in CI.
+
+**`@known-bug`** marks a test that covers a bug that is already reported. Write it with `test.fail()` and the issue in an `issue` annotation, so it passes while the bug exists and fails with "expected to fail, but passed" once the bug is fixed, which is the sign to check the issue and remove the test's `test.fail()`. Add `@ignore` as well if it should not run until someone looks at it again.
 
 **`@a11y`** marks the axe accessibility scans in `accessibility.spec.ts`. They only attach a violation summary per editor to the Playwright report and assert nothing yet, so `playwright.config.ts` skips them by default (`grepInvert`), in CI too. Set `E2E_A11Y=1` to run them. They will join `@regression` once per-editor baselines and assertions land.
 
