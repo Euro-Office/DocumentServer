@@ -113,6 +113,23 @@ def xlsx(text):
     }
 
 
+def blank_xlsx():
+    """A single-sheet workbook with no cells at all.
+
+    The spreadsheet specs upload one per test under a name of their own, so each
+    test starts from an empty grid it alone touches. Built from xlsx() so the
+    package structure stays the one the editor's own writer produces.
+    """
+    parts = xlsx("")
+    parts["xl/worksheets/sheet1.xml"] = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<sheetData/>
+</worksheet>"""
+    parts["xl/sharedStrings.xml"] = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="0" uniqueCount="0"/>"""
+    return parts
+
+
 # The slide master and layout carry no content, but a presentation is not valid
 # without them: the slide inherits its colour and font mapping through the
 # layout from the master, and the master in turn needs a theme.
@@ -300,6 +317,9 @@ def main():
         path = out_dir / f"fixture.{ext}"
         path.write_bytes(build(FIXTURE_TEXT[ext]))
         print(f"{path.name}: {path.stat().st_size} bytes")
+    blank = out_dir / "blank.xlsx"
+    blank.write_bytes(package(blank_xlsx()))
+    print(f"{blank.name}: {blank.stat().st_size} bytes")
 
 
 if __name__ == "__main__":
