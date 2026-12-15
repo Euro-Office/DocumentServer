@@ -51,17 +51,22 @@ jobs:
 
   # Only the highest stable tag moves :latest and the GitHub "latest"
   # flag, so a 9.3.x patch tagged after 9.4.0 still publishes but does
-  # not take them over (Euro-Office/release#14).
+  # not take them over (Euro-Office/release#14). :testing is the same
+  # with release candidates counted: it moves on the highest of the
+  # stable and rc tags (Euro-Office/release#21).
   release-info:
     runs-on: ${{ github.event.repository.private && 'self-hosted' || 'ubuntu-latest' }}
     permissions:
       contents: read
     outputs:
       is_latest: ${{ steps.check.outputs.is_latest }}
+      is_testing: ${{ steps.check.outputs.is_testing }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          sparse-checkout: .github/scripts/is-latest.sh
+          sparse-checkout: |
+            .github/scripts/is-latest.sh
+            .github/scripts/is-testing.sh
           sparse-checkout-cone-mode: false
           persist-credentials: false
 
@@ -71,15 +76,18 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          is_latest=$(gh api --paginate "repos/$REPO/git/matching-refs/tags/v" --jq '.[].ref | ltrimstr("refs/tags/")' \
-            | .github/scripts/is-latest.sh "$GITHUB_REF_NAME")
+          tags=$(gh api --paginate "repos/$REPO/git/matching-refs/tags/v" --jq '.[].ref | ltrimstr("refs/tags/")')
+          is_latest=$(.github/scripts/is-latest.sh "$GITHUB_REF_NAME" <<<"$tags")
+          is_testing=$(.github/scripts/is-testing.sh "$GITHUB_REF_NAME" <<<"$tags")
           echo "is_latest=$is_latest" | tee -a "$GITHUB_OUTPUT"
+          echo "is_testing=$is_testing" | tee -a "$GITHUB_OUTPUT"
 
   # ─────────────────────────────────────────────────────────────
   # PUBLISH-EURO-OFFICE-IMAGES
   #
   # Merges the arch-specific images into multi-arch manifests:
-  # the sanitised tag, plus :latest for the latest stable tag only.
+  # the sanitised tag, plus :latest for the latest stable tag only and
+  # :testing for the latest stable or rc tag.
   # ─────────────────────────────────────────────────────────────
   publish-euro-office-images:
     if: ${{ github.repository == 'Euro-Office/DocumentServer' }}
@@ -103,6 +111,7 @@ jobs:
       - name: Create and push multi-arch manifests
         env:
           IS_LATEST: ${{ needs.release-info.outputs.is_latest }}
+          IS_TESTING: ${{ needs.release-info.outputs.is_testing }}
           REF: ${{ needs.build.outputs.ref_name }}
         run: |
           REGISTRY="${{ env.REGISTRY }}"
@@ -132,6 +141,9 @@ jobs:
             create_manifest "$repo" "${REF}"
             if [[ "$IS_LATEST" == "true" ]]; then
               create_manifest "$repo" "latest" "${REF}"
+            fi
+            if [[ "$IS_TESTING" == "true" ]]; then
+              create_manifest "$repo" "testing" "${REF}"
             fi
           done
 
@@ -262,7 +274,8 @@ jobs:
   # PUBLISH - nextcloud-office image to ghcr.io/nextcloud-releases
   #
   # Merges the per-arch images the build legs pushed into one multi-arch
-  # tag (<tag>), and moves :latest on the latest stable tag only.
+  # tag (<tag>), and moves :latest on the latest stable tag only and
+  # :testing on the latest stable or rc tag.
   #
   # GITHUB_TOKEN cannot write to another org, and GHCR accepts no GitHub
   # App tokens, hence the classic PAT NEXTCLOUD_RELEASES_TOKEN
@@ -290,11 +303,15 @@ jobs:
           IMAGE:     ${{ env.NEXTCLOUD_RELEASES_IMAGE }}
           TAG:       ${{ needs.build.outputs.ref_name }}
           IS_LATEST: ${{ needs.release-info.outputs.is_latest }}
+          IS_TESTING: ${{ needs.release-info.outputs.is_testing }}
         run: |
           set -euo pipefail
           tags=(-t "$IMAGE:$TAG")
           if [[ "$IS_LATEST" == "true" ]]; then
             tags+=(-t "$IMAGE:latest")
+          fi
+          if [[ "$IS_TESTING" == "true" ]]; then
+            tags+=(-t "$IMAGE:testing")
           fi
           docker buildx imagetools create "${tags[@]}" \
             "$IMAGE:$TAG-amd64" \
