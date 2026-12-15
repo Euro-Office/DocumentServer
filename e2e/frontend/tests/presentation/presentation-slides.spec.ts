@@ -4,7 +4,7 @@
  */
 
 import { test, expect } from '@playwright/test';
-import { openNewEditor, editorApi } from '../helpers';
+import { openNewEditor, editorApi, editorFor, undoEnabled } from '../helpers';
 
 const slideCount = (p: import('@playwright/test').Page) =>
   editorApi(p, (api) => api.getCountPages());
@@ -14,7 +14,8 @@ test.describe(
   { tag: ['@presentation', '@regression'] },
   () => {
     test('create a deck of 3 slides', async ({ page }) => {
-      const { editorPage, frame } = await openNewEditor(page, 'a.try-editor.slide', /\.pptx/);
+      const editor = editorFor('Presentation');
+      const { editorPage, frame } = await openNewEditor(page, editor.selector, editor.fileExt);
 
       // A fresh presentation starts with a single slide.
       expect(await slideCount(editorPage)).toBe(1);
@@ -30,7 +31,7 @@ test.describe(
       await expect.poll(() => slideCount(editorPage)).toBe(3);
 
       // The document was mutated: undo is enabled.
-      await expect(frame.locator('#slot-btn-undo button').first()).not.toHaveClass(/disabled/);
+      expect(await undoEnabled(frame)).toBe(true);
     });
   },
 );

@@ -4,7 +4,7 @@
  */
 
 import { test, expect, Page } from '@playwright/test';
-import { openNewEditor, editorApi, downloadStoredFile, saveAndReopen } from '../helpers';
+import { openNewEditor, editorApi, downloadStoredFile, saveAndReopen, undoEnabled } from '../helpers';
 import { DOCUMENT_SAVED, EDITOR_CONTENT_READ } from '../../timeouts';
 
 const TITLE = 'Euro-Office e2e title';
@@ -57,7 +57,7 @@ test.describe(
         await fillShape(editorPage, 2, SUBTITLE);
 
         // 3. The edit registered: the undo button is no longer disabled.
-        await expect(frame.locator('#slot-btn-undo button').first()).not.toHaveClass(/disabled/);
+        expect(await undoEnabled(frame)).toBe(true);
 
         // 4. Read both placeholders back through the automation API.
         await expect.poll(() => readShape(editorPage, 1)).toBe(TITLE);

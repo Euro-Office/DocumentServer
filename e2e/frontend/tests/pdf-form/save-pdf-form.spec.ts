@@ -4,7 +4,7 @@
  */
 
 import { test, expect, Page } from '@playwright/test';
-import { openNewEditor, editorApi, downloadStoredFile, saveAndReopen } from '../helpers';
+import { openNewEditor, editorApi, downloadStoredFile, saveAndReopen, undoEnabled } from '../helpers';
 import { DOCUMENT_SAVED, EDITOR_CONTENT_READ } from '../../timeouts';
 
 const TEXT = 'Euro-Office e2e save test';
@@ -28,7 +28,7 @@ test.describe('PDF form editor - add data and save', { tag: ['@pdf', '@regressio
       await editorPage.keyboard.type(TEXT);
 
       // The edit registered: the undo button is no longer disabled.
-      await expect(frame.locator('#slot-btn-undo button').first()).not.toHaveClass(/disabled/);
+      expect(await undoEnabled(frame)).toBe(true);
 
       await editorPage.keyboard.press('Control+A');
       await expect.poll(() => documentText(editorPage)).toBe(TEXT);

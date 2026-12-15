@@ -10,7 +10,7 @@ import {
   openStoredEditor,
   readDocumentText,
   saveAndReopen,
-  undoButton,
+  undoEnabled,
 } from '../helpers';
 import { DOCUMENT_SAVED, EDITOR_CONTENT_READ } from '../../timeouts';
 
@@ -61,7 +61,7 @@ test.describe(
         expect(await readDocumentText(editorPage)).toBe(TEXT);
 
         // ...and the editor registered it as a change to an existing document.
-        await expect(undoButton(frame)).not.toHaveClass(/disabled/);
+        expect(await undoEnabled(frame)).toBe(true);
       });
     });
 

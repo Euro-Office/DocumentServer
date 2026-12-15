@@ -4,7 +4,7 @@
  */
 
 import { test, expect } from '@playwright/test';
-import { openNewEditor, editorApi, downloadStoredFile, saveAndReopen } from '../helpers';
+import { openNewEditor, editorApi, downloadStoredFile, saveAndReopen, undoEnabled } from '../helpers';
 import { DOCUMENT_SAVED, EDITOR_CONTENT_READ } from '../../timeouts';
 
 // The text typed into the document and expected back after reopening.
@@ -24,7 +24,7 @@ test.describe('Document editor - add data and save', { tag: ['@document', '@regr
       await editorPage.keyboard.type(TEXT);
 
       // 3. The edit registered: the undo button is no longer disabled.
-      await expect(frame.locator('#slot-btn-undo button').first()).not.toHaveClass(/disabled/);
+      expect(await undoEnabled(frame)).toBe(true);
     });
 
     // 4. Save explicitly with Ctrl+S (not relying on autosave), then wait until
