@@ -70,12 +70,10 @@ jobs:
           REVISIONS: ${{ steps.upload.outputs.revisions }}
         run: |
           set -euo pipefail
-          gh label create call-for-testing --color FBCA04 --description "Snap candidate ready for testing" 2>/dev/null || true
           labels=(--label call-for-testing)
           title="Call for testing: snap $VERSION ($REVISIONS)"
           intro="Snap $VERSION is in the candidate channel."
           if [ "$KIND" = security-rebuild ]; then
-            gh label create security-rebuild --color B60205 --description "Snap rebuilt for Ubuntu security fixes" 2>/dev/null || true
             labels+=(--label security-rebuild)
             title="Security rebuild: snap $VERSION ($REVISIONS)"
             intro="Snap $VERSION was rebuilt from the same commit, with these fixes in the bundled Ubuntu packages:

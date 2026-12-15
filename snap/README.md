@@ -55,7 +55,17 @@ Everything that publishes is off by default. To turn it on:
    `snapcraft export-login --snaps=euro-office-documentserver --acls=package_access,package_push,package_update,package_release --channels=candidate,stable -`
 3. Store the output as the repository secret `SNAPCRAFT_STORE_CREDENTIALS`.
 4. Create the environment `promote-stable`, with required reviewers if a second approval is wanted.
-5. Set the repository variable `SNAP_STORE_PUBLISH` to `true`.
-6. Optional: ask the store to allow connecting the slot automatically.
+5. Create the issue labels `call-for-testing` and `security-rebuild`:
+   `gh label create call-for-testing --color FBCA04 --description "Snap candidate ready for testing"` and
+   `gh label create security-rebuild --color B60205 --description "Snap rebuilt for Ubuntu security fixes"`
+6. Set the repository variable `SNAP_STORE_PUBLISH` to `true`.
+7. Optional: ask the store to allow connecting the slot automatically.
 
-The PRs of `snap-track-release` use `EURO_OFFICE_MIRROR_TOKEN` if it exists.
+The PRs of `snap-track-release` are opened with the default token, so CI does not start on them by itself:
+close and reopen the PR to run it.
+
+## PostgreSQL major version
+
+The bundled PostgreSQL comes from the base: core24 ships PostgreSQL 16. A move to a newer base changes the
+major version, and the existing data directory then needs a `pg_upgrade` step in the snap before the new server
+can start.
