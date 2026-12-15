@@ -1,0 +1,102 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-FileCopyrightText: Euro-Office contributors
+
+name: Promote to testing
+
+# Points :testing at the images of a release that is already published,
+# e.g. back at the previous release candidate when the newest one is
+# broken. The tag builds still move :testing as before (release.yml): the
+# next stable or rc tag that is the highest takes it over again
+# (Euro-Office/release#21).
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release whose images become :testing (vX.Y.Z, vX.Y.Z-N or vX.Y.Z-rc.N)'
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io/euro-office
+  IMAGE_NAME: documentserver
+  CLUSTER_IMG_DOCS: cluster-docs
+  CLUSTER_IMG_EXAMPLE: cluster-example
+  CLUSTER_IMG_UTILS: cluster-utils
+  NEXTCLOUD_RELEASES_IMAGE: ghcr.io/nextcloud-releases/office-documentserver
+
+jobs:
+  check:
+    if: ${{ github.repository == 'Euro-Office/DocumentServer' }}
+    runs-on: ${{ github.event.repository.private && 'self-hosted' || 'ubuntu-latest' }}
+    permissions: {}
+    steps:
+      - name: Check the tag
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+((-[1-9][0-9]*)|(-rc\.[1-9][0-9]*))?$ ]]; then
+            echo "::error::$TAG is not a stable or rc tag"
+            exit 1
+          fi
+
+  # Same images as publish-euro-office-images in release.yml.
+  promote-euro-office-images:
+    runs-on: ${{ github.event.repository.private && 'self-hosted' || 'ubuntu-latest' }}
+    needs: check
+    permissions:
+      packages: write  # push the :testing manifests
+    steps:
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Point :testing at the release
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          REPOS=(
+            "${REGISTRY}/${IMAGE_NAME}"
+            "${REGISTRY}/${CLUSTER_IMG_DOCS}"
+            "${REGISTRY}/${CLUSTER_IMG_EXAMPLE}"
+            "${REGISTRY}/${CLUSTER_IMG_UTILS}"
+          )
+          for repo in "${REPOS[@]}"; do
+            docker buildx imagetools create -t "${repo}:testing" "${repo}:${TAG}"
+          done
+
+  # See publish-nextcloud-images in release.yml for the token.
+  promote-nextcloud-image:
+    runs-on: ${{ github.event.repository.private && 'self-hosted' || 'ubuntu-latest' }}
+    needs: check
+    permissions: {}
+    steps:
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to ghcr.io (nextcloud-releases)
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ secrets.NEXTCLOUD_RELEASES_USER }}
+          password: ${{ secrets.NEXTCLOUD_RELEASES_TOKEN }}
+
+      - name: Point :testing at the release
+        env:
+          IMAGE: ${{ env.NEXTCLOUD_RELEASES_IMAGE }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          docker buildx imagetools create -t "$IMAGE:testing" "$IMAGE:$TAG"
