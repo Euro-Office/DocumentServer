@@ -139,7 +139,7 @@ jobs:
       actions: read   # required by the jobs that do not run here
       contents: read  # checkout
       issues: write   # required by the jobs that do not run here
-    uses: $/.github/workflows/snap-builds.yml
+    uses: ./.github/workflows/snap-builds.yml
     with:
       ref: ${{ needs.check.outputs.commit }}
 
@@ -149,7 +149,7 @@ jobs:
       actions: read   # download the snaps
       contents: read
       issues: write   # open the issue
-    uses: $/.github/workflows/snap-candidate.yml
+    uses: ./.github/workflows/snap-candidate.yml
     with:
       version: ${{ needs.check.outputs.version }}
       kind: security-rebuild

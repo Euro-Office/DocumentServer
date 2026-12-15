@@ -132,7 +132,7 @@ jobs:
       actions: read   # download the snaps
       contents: read  # checkout
       issues: write   # open the issue
-    uses: $/.github/workflows/snap-candidate.yml
+    uses: ./.github/workflows/snap-candidate.yml
     with:
       version: ${{ needs.gate.outputs.version }}
       kind: release
