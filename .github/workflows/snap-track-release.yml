@@ -35,8 +35,8 @@ jobs:
       - name: Open the PR
         uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
         with:
-          # With the default token, CI does not start on the PR by itself.
-          token: ${{ secrets.EURO_OFFICE_MIRROR_TOKEN || github.token }}
+          # CI does not start on a PR opened with the default token: close and reopen it.
+          token: ${{ github.token }}
           branch: chore/snap-release
           base: main
           delete-branch: true
