@@ -4,11 +4,12 @@ name: Scripts test
 # entrypoint helpers in build/scripts/lib.
 on:
   pull_request:
-    branches: [main]
+    branches: [main, 'stable-*', 'private-*']
     paths: &paths
       - .github/scripts/**
       - .github/actions/**
       - build/scripts/lib/**
+      - build/scripts/standalone/entrypoint.sh
       - build/configs/standalone/supervisor/**
       - build/docker-bake.hcl
       - .github/workflows/scripts-test.yml
