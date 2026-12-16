@@ -1,20 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Euro-Office contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { test, expect } from '@playwright/test';
-import {
-  cleanUpStoredFiles,
-  createStoredFile,
-  downloadStoredFile,
-  newFileLink,
-  openStoredEditor,
-  readDocumentText,
-  saveAndReopen,
-  undoButton,
-} from '../helpers';
+import { test, expect } from '../own-file';
+import { downloadStoredFile, readDocumentText, saveAndReopen, undoButton } from '../helpers';
 import { DOCUMENT_SAVED, EDITOR_CONTENT_READ } from '../../timeouts';
 
-const PDF = /\.pdf/;
 const TEXT = 'Euro-Office e2e edit test';
 
 // Remit: P1 editing of a PDF form that already exists on the server — the
@@ -25,18 +15,10 @@ const TEXT = 'Euro-Office e2e edit test';
 // gesture has to be proven against that surface too. See edit-document.spec.ts
 // for why persistence is asserted against storage rather than a reload.
 
-// Files these tests created, removed once the spec is done.
-// See edit-document.spec.ts.
-const createdFiles: string[] = [];
-
 test.describe('PDF form editor - editing a stored file', { tag: ['@pdf', '@regression'] }, () => {
-  test.afterAll(({ browser }) => cleanUpStoredFiles(browser, createdFiles));
-
   // Editor state only; persistence is the next test. See edit-document.spec.ts.
-  test('type text into a PDF form reopened from the file list', async ({ page }) => {
-    const fileName = await createStoredFile(page, newFileLink('pdf'), PDF);
-    createdFiles.push(fileName);
-    const { editorPage, frame } = await openStoredEditor(page, fileName, PDF);
+  test('type text into a PDF form reopened from the file list', async ({ ownFile }) => {
+    const { fileName, editorPage, frame } = await ownFile.open('pdf');
 
     await test.step('the editor opened our stored file', async () => {
       expect(new URL(editorPage.url()).searchParams.get('fileName')).toBe(fileName);
@@ -50,13 +32,11 @@ test.describe('PDF form editor - editing a stored file', { tag: ['@pdf', '@regre
     });
   });
 
-  test('an edit survives closing and reopening the PDF form', async ({ page }) => {
+  test('an edit survives closing and reopening the PDF form', async ({ page, ownFile }) => {
     // Sized from the step timeouts inside, not the run time; see
     // edit-document.spec.ts.
     test.setTimeout(360_000);
-    const fileName = await createStoredFile(page, newFileLink('pdf'), PDF);
-    createdFiles.push(fileName);
-    const { editorPage } = await openStoredEditor(page, fileName, PDF);
+    const { editorPage } = await ownFile.open('pdf');
     const before = await downloadStoredFile(page, editorPage.url());
 
     const saved = await test.step('edit the stored PDF form and close it', async () => {
