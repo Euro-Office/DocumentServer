@@ -1,15 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Euro-Office contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { test, expect, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { test, expect } from '../own-file';
 import {
-  cleanUpStoredFiles,
-  createStoredFile,
   downloadStoredFile,
   editorApi,
   focusShape,
-  newFileLink,
-  openStoredEditor,
   readShape,
   saveAndReopen,
   selectShapeText,
@@ -18,7 +15,6 @@ import {
 } from '../helpers';
 import { DOCUMENT_SAVED, EDITOR_CONTENT_READ } from '../../timeouts';
 
-const PPTX = /\.pptx/;
 const TITLE = 'Euro-Office e2e title';
 
 // Remit: P1 editing of a presentation that already exists on the server — the
@@ -26,10 +22,6 @@ const TITLE = 'Euro-Office e2e title';
 // create-new; presentation-slides covers adding slides. See
 // edit-document.spec.ts for why persistence is asserted against storage
 // rather than a reload.
-
-// Files these tests created, removed once the spec is done.
-// See edit-document.spec.ts.
-const createdFiles: string[] = [];
 
 // A new presentation opens on a Title slide: shape 1 is the title placeholder,
 // shape 2 the subtitle. focusShape walks the selection there with Tab. (Same
@@ -44,13 +36,9 @@ test.describe(
   'Presentation editor - editing a stored file',
   { tag: ['@presentation', '@regression'] },
   () => {
-    test.afterAll(({ browser }) => cleanUpStoredFiles(browser, createdFiles));
-
     // Editor state only; persistence is the next test. See edit-document.spec.ts.
-    test('type a title into a presentation reopened from the file list', async ({ page }) => {
-      const fileName = await createStoredFile(page, newFileLink('pptx'), PPTX);
-      createdFiles.push(fileName);
-      const { editorPage, frame } = await openStoredEditor(page, fileName, PPTX);
+    test('type a title into a presentation reopened from the file list', async ({ ownFile }) => {
+      const { fileName, editorPage, frame } = await ownFile.open('pptx');
 
       await test.step('the editor opened our stored file', async () => {
         expect(new URL(editorPage.url()).searchParams.get('fileName')).toBe(fileName);
@@ -69,13 +57,11 @@ test.describe(
       });
     });
 
-    test('an edit survives closing and reopening the presentation', async ({ page }) => {
+    test('an edit survives closing and reopening the presentation', async ({ page, ownFile }) => {
       // Sized from the step timeouts inside, not the run time; see
       // edit-document.spec.ts.
       test.setTimeout(360_000);
-      const fileName = await createStoredFile(page, newFileLink('pptx'), PPTX);
-      createdFiles.push(fileName);
-      const { editorPage } = await openStoredEditor(page, fileName, PPTX);
+      const { editorPage } = await ownFile.open('pptx');
       const before = await downloadStoredFile(page, editorPage.url());
 
       const saved = await test.step('edit the stored presentation and close it', async () => {

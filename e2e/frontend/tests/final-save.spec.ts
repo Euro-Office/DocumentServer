@@ -1,15 +1,15 @@
 // SPDX-FileCopyrightText: 2026 Euro-Office contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { test, expect, type FrameLocator, type Page } from '@playwright/test';
+import type { FrameLocator, Page } from '@playwright/test';
+import { test, expect } from './own-file';
+import type { OwnFile } from './own-file';
 import {
   FIXTURE_TEXT,
   type FixtureExt,
-  cleanUpStoredFiles,
   downloadStoredFile,
   expectStoredFileUnchanged,
   focusShape,
-  openStoredEditor,
   readDocumentText,
   readShape,
   reopenEditor,
@@ -17,8 +17,6 @@ import {
   saveAndWaitForServer,
   selectCell,
   selectedCellText,
-  shortFileName,
-  uploadFixtureFile,
   waitForStoredFileChange,
 } from './helpers';
 import { EDITOR_CONTENT_READ, FINAL_SAVE_QUIET_PERIOD, FINAL_SAVE_TEST_TIMEOUT } from '../timeouts';
@@ -30,12 +28,9 @@ import { EDITOR_CONTENT_READ, FINAL_SAVE_QUIET_PERIOD, FINAL_SAVE_TEST_TIMEOUT }
 // name and opens only that file. The browser only sees the end result, so these
 // catch lost, mixed-up or duplicated content, not callbacks to the integrator.
 
-const DOCX = /\.docx/;
 // Typing in a document goes after the fixture's text. In a spreadsheet it goes
 // to B1 and in a presentation to the subtitle, which the fixtures leave empty.
 const BASE = FIXTURE_TEXT.docx;
-
-const createdFiles: string[] = [];
 
 // Two clicks in quick succession on the blank middle of the page are a
 // double-click, and the editor answers with "click and type": it inserts empty
@@ -47,10 +42,8 @@ const FOCUS_CLICK = { position: { x: 5, y: 5 } };
 type OpenEditor = { editorPage: Page; frame: FrameLocator };
 
 /** Upload a fixture document under a short name and open it in an editor. */
-async function openOwnDocument(page: Page, label: string) {
-  const fileName = await uploadFixtureFile(page, 'docx', shortFileName(label, 'docx'));
-  createdFiles.push(fileName);
-  return openStoredEditor(page, fileName, DOCX);
+async function openOwnDocument(ownFile: OwnFile, label: string) {
+  return ownFile.open('docx', { content: 'fixture', label });
 }
 
 /** Put the caret after the existing text and type. */
@@ -122,26 +115,20 @@ const DRIVERS: Driver[] = [
   },
 ];
 
-test.afterAll(({ browser }) => cleanUpStoredFiles(browser, createdFiles));
-
 // Across editors, so no single area tag; see stored-file-delete.suite.ts.
 test.describe('Final save - editors closed together', { tag: ['@regression'] }, () => {
-  test('a document, a spreadsheet and a presentation keep their own text', async ({ page }) => {
+  test('a document, a spreadsheet and a presentation keep their own text', async ({
+    page,
+    ownFile,
+  }) => {
     test.setTimeout(FINAL_SAVE_TEST_TIMEOUT);
 
     const open: { driver: Driver; text: string; editorPage: Page; before: Buffer }[] = [];
     for (const driver of DRIVERS) {
-      const fileName = await uploadFixtureFile(
-        page,
-        driver.ext,
-        shortFileName(`final-save-${driver.ext}`, driver.ext),
-      );
-      createdFiles.push(fileName);
-      const { editorPage, frame } = await openStoredEditor(
-        page,
-        fileName,
-        new RegExp(`\\.${driver.ext}`),
-      );
+      const { editorPage, frame } = await ownFile.open(driver.ext, {
+        content: 'fixture',
+        label: driver.ext,
+      });
       const before = await downloadStoredFile(page, editorPage.url());
       const text = `Euro-Office final save ${driver.ext}`;
       await driver.edit(editorPage, frame, text);
@@ -168,10 +155,10 @@ test.describe('Final save - editors closed together', { tag: ['@regression'] }, 
 });
 
 test.describe('Document editor - final save', { tag: ['@document', '@regression'] }, () => {
-  test('reopened before the save keeps its edit once', async ({ page }) => {
+  test('reopened before the save keeps its edit once', async ({ page, ownFile }) => {
     test.setTimeout(FINAL_SAVE_TEST_TIMEOUT);
     const TEXT = ' reopened early';
-    const { editorPage } = await openOwnDocument(page, 'final-save-early');
+    const { editorPage } = await openOwnDocument(ownFile, 'early');
     const editorUrl = editorPage.url();
     const before = await downloadStoredFile(page, editorUrl);
 
@@ -198,11 +185,11 @@ test.describe('Document editor - final save', { tag: ['@document', '@regression'
     });
   });
 
-  test('is saved only after the last of two tabs leaves', async ({ page }) => {
+  test('is saved only after the last of two tabs leaves', async ({ page, ownFile }) => {
     test.setTimeout(FINAL_SAVE_TEST_TIMEOUT);
     const TEXT_A = ' first tab';
     const TEXT_B = ' second tab';
-    const first = await openOwnDocument(page, 'final-save-two-tabs');
+    const first = await openOwnDocument(ownFile, 'two tabs');
     const editorUrl = first.editorPage.url();
     const before = await downloadStoredFile(page, editorUrl);
 

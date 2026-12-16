@@ -1,16 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Euro-Office contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { test, expect, type FrameLocator, type Page } from '@playwright/test';
-import {
-  FIXTURE_TEXT,
-  type FixtureExt,
-  cleanUpStoredFiles,
-  openStoredEditor,
-  storedFileRow,
-  uniqueFileName,
-  uploadFixtureFile,
-} from './helpers';
+import type { FrameLocator, Page } from '@playwright/test';
+import { test, expect } from './own-file';
+import { FIXTURE_TEXT, type FixtureExt, openStoredEditor, storedFileRow } from './helpers';
 import { EDITOR_CONTENT_READ } from '../timeouts';
 
 const EDITOR_IFRAME = 'iframe[name="frameEditor"]';
@@ -57,23 +50,15 @@ export function describeOpeningStoredFixture(type: {
   /** Read the whole of the fixture's content. Polled, so it must be repeatable. */
   readContent: (editorPage: Page, frame: FrameLocator) => Promise<string>;
 }) {
-  // Removed once the spec is done, so a run against a long-lived server
-  // (E2E_BASE_URL) does not accumulate one per run. afterAll, not afterEach —
-  // see cleanUpStoredFiles.
-  const uploadedFiles: string[] = [];
-
   // Area tag first, then @regression, as the README's --grep examples assume.
   test.describe(
     `${type.label} - opening an existing file`,
     { tag: [type.tag, '@regression'] },
     () => {
-      test.afterAll(({ browser }) => cleanUpStoredFiles(browser, uploadedFiles));
-
-      test(`open an uploaded ${type.noun} and read its content`, async ({ page }) => {
-        await page.goto('/example/');
-        // A name we chose ourselves, so no parallel worker can be handed it.
-        const fileName = await uploadFixtureFile(page, type.ext, uniqueFileName('open', type.ext));
-        uploadedFiles.push(fileName);
+      test(`open an uploaded ${type.noun} and read its content`, async ({ page, ownFile }) => {
+        // Named after this test, so no parallel worker can be handed it, and
+        // deleted when the test ends.
+        const fileName = await ownFile.create(type.ext, { content: 'fixture' });
 
         await test.step(`the uploaded ${type.noun} is listed as a ${type.noun}`, async () => {
           await page.goto('/example/');

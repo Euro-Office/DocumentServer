@@ -1,13 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Euro-Office contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../own-file';
 import {
-  cleanUpStoredFiles,
-  createStoredFile,
   downloadStoredFile,
-  newFileLink,
-  openStoredEditor,
   saveAndReopen,
   selectCell,
   selectedCellText,
@@ -15,7 +11,6 @@ import {
 } from '../helpers';
 import { DOCUMENT_SAVED } from '../../timeouts';
 
-const XLSX = /\.xlsx/;
 const VALUE = 'Euro-Office e2e';
 
 // Remit: P1 editing of a spreadsheet that already exists on the server — the
@@ -23,21 +18,13 @@ const VALUE = 'Euro-Office e2e';
 // spreadsheet-formula covers formula entry. See edit-document.spec.ts for why
 // persistence is asserted against storage rather than a reload.
 
-// Files these tests created, removed once the spec is done.
-// See edit-document.spec.ts.
-const createdFiles: string[] = [];
-
 test.describe(
   'Spreadsheet editor - editing a stored file',
   { tag: ['@spreadsheet', '@regression'] },
   () => {
-    test.afterAll(({ browser }) => cleanUpStoredFiles(browser, createdFiles));
-
     // Editor state only; persistence is the next test. See edit-document.spec.ts.
-    test('enter a value into a spreadsheet reopened from the file list', async ({ page }) => {
-      const fileName = await createStoredFile(page, newFileLink('xlsx'), XLSX);
-      createdFiles.push(fileName);
-      const { editorPage, frame } = await openStoredEditor(page, fileName, XLSX);
+    test('enter a value into a spreadsheet reopened from the file list', async ({ ownFile }) => {
+      const { fileName, editorPage, frame } = await ownFile.open('xlsx');
 
       await test.step('the editor opened our stored file', async () => {
         expect(new URL(editorPage.url()).searchParams.get('fileName')).toBe(fileName);
@@ -59,13 +46,11 @@ test.describe(
       });
     });
 
-    test('an edit survives closing and reopening the spreadsheet', async ({ page }) => {
+    test('an edit survives closing and reopening the spreadsheet', async ({ page, ownFile }) => {
       // Sized from the step timeouts inside, not the run time; see
       // edit-document.spec.ts.
       test.setTimeout(360_000);
-      const fileName = await createStoredFile(page, newFileLink('xlsx'), XLSX);
-      createdFiles.push(fileName);
-      const { editorPage, frame } = await openStoredEditor(page, fileName, XLSX);
+      const { editorPage, frame } = await ownFile.open('xlsx');
       const before = await downloadStoredFile(page, editorPage.url());
 
       const saved = await test.step('edit the stored spreadsheet and close it', async () => {
