@@ -1,20 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Euro-Office contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { test, expect } from '@playwright/test';
-import {
-  cleanUpStoredFiles,
-  createStoredFile,
-  downloadStoredFile,
-  newFileLink,
-  openStoredEditor,
-  readDocumentText,
-  saveAndReopen,
-  undoButton,
-} from '../helpers';
+import { test, expect } from '../own-file';
+import { downloadStoredFile, readDocumentText, saveAndReopen, undoButton } from '../helpers';
 import { DOCUMENT_SAVED, EDITOR_CONTENT_READ } from '../../timeouts';
 
-const DOCX = /\.docx/;
 const TEXT = 'Euro-Office e2e edit test';
 
 // Remit: P1 editing of a document that already exists on the server — the
@@ -27,24 +17,14 @@ const TEXT = 'Euro-Office e2e edit test';
 // same document key and restores from docservice's cache, so it would pass
 // whether or not anything was written back.
 
-// Files these tests created, removed once the spec is done (see
-// cleanUpStoredFiles for why not after each test). The store is server-side and
-// shared by every spec, so a run against a long-lived server (E2E_BASE_URL)
-// would otherwise accumulate a file per test per run.
-const createdFiles: string[] = [];
-
 test.describe(
   'Document editor - editing a stored file',
   { tag: ['@document', '@regression'] },
   () => {
-    test.afterAll(({ browser }) => cleanUpStoredFiles(browser, createdFiles));
-
     // Editor state only: that the typed text is in the open document. Whether it
     // reaches storage is the next test's job, not this one's.
-    test('type text into a document reopened from the file list', async ({ page }) => {
-      const fileName = await createStoredFile(page, newFileLink('docx'), DOCX);
-      createdFiles.push(fileName);
-      const { editorPage, frame } = await openStoredEditor(page, fileName, DOCX);
+    test('type text into a document reopened from the file list', async ({ ownFile }) => {
+      const { fileName, editorPage, frame } = await ownFile.open('docx');
 
       await test.step('the editor opened our stored file', async () => {
         // Compared as a parsed parameter rather than a URL pattern: generated
@@ -65,7 +45,7 @@ test.describe(
       });
     });
 
-    test('an edit survives closing and reopening the document', async ({ page }) => {
+    test('an edit survives closing and reopening the document', async ({ page, ownFile }) => {
       // The test is long because the save callback only fires once the tab
       // closes. The budget is sized from the step timeouts inside it rather than
       // from the ~15 s a healthy run takes: create 75 s + open 75 s + title 30 s
@@ -73,9 +53,7 @@ test.describe(
       // budget would fire first on a loaded server and report a generic "test
       // timeout" instead of naming the step that was too slow.
       test.setTimeout(360_000);
-      const fileName = await createStoredFile(page, newFileLink('docx'), DOCX);
-      createdFiles.push(fileName);
-      const { editorPage } = await openStoredEditor(page, fileName, DOCX);
+      const { editorPage } = await ownFile.open('docx');
       // What storage holds before the edit: the file as it was created.
       const before = await downloadStoredFile(page, editorPage.url());
 

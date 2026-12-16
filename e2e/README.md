@@ -21,7 +21,7 @@ e2e/
 │   ├── global-setup.ts        Starts the Docker container, waits for readiness
 │   ├── global-teardown.ts     Saves the server logs, then removes the container
 │   ├── timeouts.ts            The editor wait timeouts and the per-test timeout derived from them
-│   ├── fixtures/              fixture.docx/.xlsx/.pptx/.pdf, and make-fixtures.py which writes them
+│   ├── fixtures/              fixture.* (one known string each), and make-fixtures.py which writes them
 │   └── tests/
 │       ├── document/          create-, save-, edit-, open-, delete-document, document-editing, save-copy-as
 │       ├── spreadsheet/       create-, save-, edit-, open-, delete-spreadsheet, spreadsheet-formula
@@ -29,6 +29,7 @@ e2e/
 │       ├── pdf-form/          create-, save-, edit-, delete-pdf-form, open-pdf
 │       ├── mobile/            mobile-editor
 │       ├── example-page.spec.ts
+│       ├── own-file.ts                   The `ownFile` fixture: each test's own uploaded, uniquely named file
 │       ├── accessibility.spec.ts         axe WCAG 2.2 AA scans of the editors, report only, run on demand (`@a11y`)
 │       ├── final-save.spec.ts            Final save with several editors closed together, an early reopen and two tabs
 │       ├── stored-file-delete.suite.ts   The deletion scenario the four delete-* specs share
@@ -41,8 +42,8 @@ e2e/
 └── .gitignore                 Also read by Prettier, which ignores the generated folders
 ```
 
-The `create-*` and `save-*` specs cover the create-new route (`?fileExt=`); the
-`edit-*`, `open-*` and `delete-*` specs cover a file that is already on the
+The `create-*` specs and `example-page.spec.ts` cover the create-new route (`?fileExt=`); the
+`save-*`, `edit-*`, `open-*` and `delete-*` specs cover a file that is already on the
 server (`?fileName=`), reached by clicking it in "Your documents".
 
 ### Fixtures
@@ -65,14 +66,39 @@ rather than as an editor content mismatch. The OOXML packages are stored
 uncompressed and the PDF content stream is left uncompressed, to keep that
 check a plain byte search; they are a few KB either way.
 
+### Every test works on its own file
+
+Each test uploads its own blank document, opens only that file, and deletes it
+when the test ends, pass or fail. The `ownFile` fixture in
+`frontend/tests/own-file.ts` does this, and names the file after the test
+(`testFileName`), for example `an-edit-survives-closing-and-reopening-1a2b3c4d.docx`.
+
+Why:
+
+- The create-new route hands out the lowest free name (`new (N).ext`), so two
+  parallel workers, or a test and a leftover from an earlier run, could open or
+  delete each other's file. Own names make that impossible.
+- A failing test is easy to trace: the file name says which test made it.
+- Nothing piles up on a long-lived server (`E2E_BASE_URL`), because cleanup runs
+  even when the test fails.
+- Tests that must use the create-new route (it is what they test) hand the
+  app-named file to `ownFile.track()`. Those are deleted once per worker, not
+  per test, because a freed name goes straight to the next create-new while
+  docservice may still be writing the first file.
+
+The blank document is not stored in this repo. `uploadBlankFile` fetches the
+template the example app's create-new route uses
+(`/example/assets/document-templates/new/en-US/new.<ext>`, from the
+`document-templates` submodule) from the server under test and uploads it under
+the test's own name. A test therefore starts from what a user sees after "Create
+new", and it cannot drift from the image being tested.
+
 The file store is server-side and shared by every spec (it is keyed by client
 IP) while spec files run in parallel workers, so a spec may only assert on rows
-it created itself, never on the list as a whole. The create-new route hands out
-the lowest free name, so a name freed by a delete can be handed straight to
-another worker: the delete specs therefore upload under a generated unique name
-(`uniqueFileName`), and cleanup waits for a file to stop changing before
-removing it. Each spec deletes what it created in `afterAll`, which matters
-when running against a long-lived server via `E2E_BASE_URL`.
+it created itself, never on the list as a whole. `ownFile` deletes each test's
+files when the test ends, and cleanup waits for a file to stop changing before
+removing it, which matters when running against a long-lived server via
+`E2E_BASE_URL`.
 
 ## Prerequisites
 

@@ -3,8 +3,9 @@
  * SPDX-FileCopyrightText: Euro-Office contributors
  */
 
-import { test, expect, Page } from '@playwright/test';
-import { openNewEditor, editorApi, downloadStoredFile, saveAndReopen } from '../helpers';
+import type { Page } from '@playwright/test';
+import { test, expect } from '../own-file';
+import { editorApi, downloadStoredFile, saveAndReopen } from '../helpers';
 import { DOCUMENT_SAVED, EDITOR_CONTENT_READ } from '../../timeouts';
 
 const TITLE = 'Euro-Office e2e title';
@@ -42,11 +43,14 @@ test.describe(
   'Presentation - add title and subtitle and save',
   { tag: ['@presentation', '@regression'] },
   () => {
-    test('title and subtitle are saved and survive closing and reopening', async ({ page }) => {
+    test('title and subtitle are saved and survive closing and reopening', async ({
+      page,
+      ownFile,
+    }) => {
       // 1. Open the example page, click "Presentation" (it has no id, so it is
       //    found by its title) and wait until the new .pptx editor has finished
       //    loading.
-      const { editorPage, frame } = await openNewEditor(page, 'a[href*="fileExt=pptx"]', /\.pptx/);
+      const { editorPage, frame } = await ownFile.open('pptx');
 
       // Storage holds the blank template until a save really reaches it.
       const blank = await downloadStoredFile(page, editorPage.url());

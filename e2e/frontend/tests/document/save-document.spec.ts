@@ -3,18 +3,18 @@
  * SPDX-FileCopyrightText: Euro-Office contributors
  */
 
-import { test, expect } from '@playwright/test';
-import { openNewEditor, editorApi, downloadStoredFile, saveAndReopen } from '../helpers';
+import { test, expect } from '../own-file';
+import { editorApi, downloadStoredFile, saveAndReopen } from '../helpers';
 import { DOCUMENT_SAVED, EDITOR_CONTENT_READ } from '../../timeouts';
 
 // The text typed into the document and expected back after reopening.
 const TEXT = 'Euro-Office e2e save test';
 
 test.describe('Document editor - add data and save', { tag: ['@document', '@regression'] }, () => {
-  test('typed text is saved and survives closing and reopening', async ({ page }) => {
+  test('typed text is saved and survives closing and reopening', async ({ page, ownFile }) => {
     // 1. Open the example page, click "Document" (it has no id, so it is found
     //    by its title) and wait until the new .docx editor has finished loading.
-    const { editorPage, frame } = await openNewEditor(page, 'a[href*="fileExt=docx"]', /\.docx/);
+    const { editorPage, frame } = await ownFile.open('docx');
 
     // Storage holds the blank template until a save really reaches it.
     const blank = await downloadStoredFile(page, editorPage.url());

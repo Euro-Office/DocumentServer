@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Euro-Office contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { test, expect, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { test, expect } from './own-file';
 import AxeBuilder from '@axe-core/playwright';
-import { openNewEditor } from './helpers';
 
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
@@ -25,12 +25,12 @@ async function scan(page: Page, name: string) {
 }
 
 for (const [editor, ext, tag] of [
-  ['word', /\.docx/, '@document'],
-  ['cell', /\.xlsx/, '@spreadsheet'],
-  ['slide', /\.pptx/, '@presentation'],
+  ['word', 'docx', '@document'],
+  ['cell', 'xlsx', '@spreadsheet'],
+  ['slide', 'pptx', '@presentation'],
 ] as const) {
-  test(`Accessibility - ${editor} editor`, { tag: [tag, '@a11y'] }, async ({ page }) => {
-    const { editorPage, frame } = await openNewEditor(page, `a.try-editor.${editor}`, ext);
+  test(`Accessibility - ${editor} editor`, { tag: [tag, '@a11y'] }, async ({ ownFile }) => {
+    const { editorPage, frame } = await ownFile.open(ext);
     await scan(editorPage, `${editor}-toolbar`);
 
     const fileTab = frame.locator('a[role="tab"]#file');
