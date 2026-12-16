@@ -89,16 +89,11 @@ FROM ds-base AS ds-service
     #    fonts/ \
     #    /var/www/$COMPANY_NAME_LOW/documentserver/core-fonts/custom/
     #COPY --chown=ds:ds \
-    #    plugins/ \
-    #    /var/www/$COMPANY_NAME_LOW/documentserver/sdkjs-plugins/
-    #COPY --chown=ds:ds \
     #    dictionaries/ \
     #    /var/www/onlyoffice/documentserver/dictionaries/
     RUN documentserver-generate-allfonts.sh true && \
         #python3 /var/www/onlyoffice/documentserver/server/dictionaries/update.py && \
         documentserver-flush-cache.sh -h $DS_VERSION_HASH -r false
-    #    documentserver-pluginsmanager.sh -r false \
-    #    --update=\"/var/www/$COMPANY_NAME_LOW/documentserver/sdkjs-plugins/plugin-list-default.json\"
 
 # --------------------------------------------------------------------------------
 # This image contains ALL runtime components (DocService, Converter, Adminpanel and
@@ -123,7 +118,7 @@ FROM ds-base AS docs
     COPY --chown=ds:ds build/configs/orchestrated/nginx/nginx.conf /etc/nginx/nginx.conf
     COPY --chown=ds:ds --from=ds-service \
         /usr/bin/documentserver-generate-allfonts.sh \
-        #/usr/bin/documentserver-pluginsmanager.sh \
+        /usr/bin/documentserver-pluginsmanager.sh \
         /usr/local/bin/
     #COPY --from=ds-service \
     #    /var/www/$COMPANY_NAME_LOW/documentserver/server/dictionaries/update.py \
@@ -319,17 +314,18 @@ FROM node:22-alpine3.19 AS example
 
     ENTRYPOINT ["/var/www/euro-office/documentserver-example/docker-entrypoint.sh", "npm", "start"]
 
-FROM python:3.14-bookworm AS builder
-    RUN pip install redis psycopg2  PyMySQL pika python-qpid-proton func_timeout requests kubernetes flask
+FROM python:3.15-bookworm AS builder
+    RUN pip install --no-cache-dir --target /deps redis psycopg2  PyMySQL pika python-qpid-proton func_timeout requests kubernetes flask
 
 
-FROM python:3.14-slim-bookworm AS utils
+FROM python:3.15-slim-bookworm AS utils
     ARG TARGETARCH
     ARG DS_VERSION_HASH
     ENV DS_VERSION_HASH=$DS_VERSION_HASH
     COPY --from=ds-base /usr/local/bin/dumb-init /usr/local/bin/dumb-init
     COPY --from=ds-base /opt/oracle/instantclient_23_7 /oracle/instantclient
-    COPY --from=builder /usr/local/lib/python3.14/site-packages /usr/local/lib/python3.14/site-packages
+    COPY --from=builder /deps /deps
+    ENV PYTHONPATH=/deps
     RUN apt update && \
         apt-get install -y curl wget gnupg2 lsb-release jq xxd procps libaio1 unzip && \
         echo "deb http://apt.postgresql.org/pub/repos/apt/ $(lsb_release -cs)-pgdg main" > /etc/apt/sources.list.d/pgdg.list && \

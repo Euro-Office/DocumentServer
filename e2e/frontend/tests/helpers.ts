@@ -44,6 +44,23 @@ async function waitForEditorReady(editorPage: Page, urlExt: RegExp) {
 }
 
 /**
+ * Wait until a mobile editor has loaded its document without a fatal error.
+ * The mobile analog of #loading-mask is .doc-placeholder: the skeleton shows
+ * while the document loads and is removed once it is ready. The SDK canvas
+ * mounts before any document loads, so it cannot tell the two apart. Fatal
+ * errors surface as an f7 dialog or, for LoadingScriptError, a notification
+ * (web-apps apps/<editor>/mobile/src/controller/Error.jsx).
+ */
+export async function expectMobileEditorLoaded(frame: FrameLocator) {
+  const placeholder = frame.locator('.doc-placeholder');
+  await expect(placeholder.first()).toBeVisible({ timeout: EDITOR_IFRAME_ATTACH });
+  await expect(placeholder).toHaveCount(0, { timeout: EDITOR_LOAD });
+  await expect(frame.locator('.dialog.modal-in, .notification.modal-in')).toHaveCount(0, {
+    timeout: 5_000,
+  });
+}
+
+/**
  * Open the example page, click a link that opens an editor in a new tab, and
  * wait until that editor is ready. Returns the editor tab and a frameLocator
  * scoped to the editor iframe.

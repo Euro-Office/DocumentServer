@@ -24,7 +24,7 @@ done
 shift $((OPTIND-1))
 
 . /usr/local/lib/euro-office/bool.sh
-normalize_bool PLUGINS_MARKET_DISABLED
+normalize_bool PLUGINS_UPDATE_ON_START
 
 cleanup_dir() {
   local dir="$1"
@@ -64,13 +64,20 @@ build_plugins() {
   cleanup_dir "$buffer_dir"
   chmod 755 "$WORK_DIR/sdkjs-plugins"
   if [[ -n "$PLUGINS_LIST_DEFAULT" ]]; then
-    find "$WORK_DIR/sdkjs-plugins" -mindepth 1 -maxdepth 1 -name '{*' -exec rm -rf -- {} +
+    # The list replaces the bundled set: keep the v1/ helpers and mounted custom plugins
+    find "$WORK_DIR/sdkjs-plugins" -mindepth 1 -maxdepth 1 -type d ! -name v1 \
+      -exec sh -c 'for d; do mountpoint -q "$d" || rm -rf -- "$d"; done' _ {} +
   fi
-  if [[ "${PLUGINS_MARKET_DISABLED}" == "true" ]]; then
-    chmod 755 -R "$WORK_DIR/sdkjs-plugins/marketplace"
-    rm -rf "$WORK_DIR/sdkjs-plugins/marketplace"
+  # Store downloads are opt-in, a custom list needs one. Not fatal: whatever is
+  # in place still gets copied
+  if [[ -n "$PLUGINS_LIST_DEFAULT" || "$PLUGINS_UPDATE_ON_START" == "true" ]]; then
+    /usr/local/bin/documentserver-pluginsmanager.sh -r false -k true --update=\"/var/www/$COMPANY_NAME/documentserver/sdkjs-plugins/plugin-list-default.json\" \
+      || echo -e "\e[0;31m Plugin update failed \e[0m"
   fi
-  /usr/local/bin/documentserver-pluginsmanager.sh -r false -k true --update=\"/var/www/$COMPANY_NAME/documentserver/sdkjs-plugins/plugin-list-default.json\"
+  if [[ -n "$PLUGINS_INSTALL" ]]; then
+    /usr/local/bin/documentserver-pluginsmanager.sh -r false -k true --install="$PLUGINS_INSTALL" \
+      || echo -e "\e[0;31m Installing $PLUGINS_INSTALL failed \e[0m"
+  fi
   mkdir -p "$buffer_dir"
   cp -ra "$WORK_DIR/sdkjs-plugins" "$buffer_dir/"
   echo -e "\e[0;32m Changed files have been added successfully \e[0m"
