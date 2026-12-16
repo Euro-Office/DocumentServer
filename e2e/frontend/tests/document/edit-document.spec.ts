@@ -19,7 +19,7 @@ const TEXT = 'Euro-Office e2e edit test';
 
 test.describe(
   'Document editor - editing a stored file',
-  { tag: ['@document', '@regression'] },
+  { tag: ['@document', '@smoke', '@regression'] },
   () => {
     // Editor state only: that the typed text is in the open document. Whether it
     // reaches storage is the next test's job, not this one's.

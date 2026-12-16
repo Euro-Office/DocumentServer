@@ -34,13 +34,14 @@ export function describeStoredFileDeletion(type: {
   rowClass: string;
   /** Area tag for this editor: @document, @spreadsheet, @presentation or @pdf. */
   tag: string;
+  /** Also tag this editor's test @smoke. */
+  smoke?: boolean;
 }) {
-  test.describe(`${type.label} - deleting a stored file`, { tag: ['@regression'] }, () => {
-    // eslint-disable-next-line playwright/valid-test-tags -- tag is passed in by each caller
-    test(
-      `delete a ${type.noun} from the file list`,
-      { tag: type.tag },
-      async ({ page, ownFile }) => {
+  test.describe(
+    `${type.label} - deleting a stored file`,
+    { tag: [type.tag, ...(type.smoke ? ['@smoke'] : []), '@regression'] },
+    () => {
+      test(`delete a ${type.noun} from the file list`, async ({ page, ownFile }) => {
         // Named after this test. If the delete below fails, the fixture still
         // removes the file when the test ends.
         const fileName = await ownFile.create(type.ext);
@@ -69,7 +70,7 @@ export function describeStoredFileDeletion(type: {
           await page.reload();
           await expect(row).toHaveCount(0);
         });
-      },
-    );
-  });
+      });
+    },
+  );
 }

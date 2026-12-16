@@ -16,6 +16,11 @@ on:
         required: false
         default: ''
         type: string
+      grep:
+        description: 'Playwright --grep pattern, e.g. @smoke; empty runs the whole suite'
+        required: false
+        default: ''
+        type: string
 
 env:
   REGISTRY: ghcr.io/euro-office
@@ -97,7 +102,8 @@ jobs:
         working-directory: e2e
         env:
           E2E_IMAGE: ${{ steps.overlay.outputs.ref }}
-        run: npm test
+          E2E_GREP: ${{ inputs.grep }}
+        run: npm test -- ${E2E_GREP:+--grep "$E2E_GREP"}
 
       - name: Upload Playwright report
         if: always()
