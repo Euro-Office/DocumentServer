@@ -21,6 +21,18 @@ EOF
 # The installed helper edits the image's application configuration. This test
 # only needs the entrypoint's own configuration generation and service choices.
 printf '#!/bin/sh\nexit 0\n' >"$stub_dir/documentserver-update-securelink.sh"
+# The Microsoft core font install is recorded, not run: the real
+# dpkg-reconfigure would download the fonts, and these containers have no
+# network.
+cat >"$stub_dir/debconf-set-selections" <<'EOF'
+#!/bin/sh
+cat >/dev/null
+printf 'debconf-set-selections\n' >>"$ENTRYPOINT_CALLS"
+EOF
+cat >"$stub_dir/dpkg-reconfigure" <<'EOF'
+#!/bin/sh
+printf 'dpkg-reconfigure %s\n' "$*" >>"$ENTRYPOINT_CALLS"
+EOF
 chmod +x "$stub_dir/"*
 ln -sf "$stub_dir/handoff" /usr/bin/tini
 export PATH="$stub_dir:$PATH"

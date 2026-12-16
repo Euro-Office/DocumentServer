@@ -85,6 +85,16 @@ Boolean settings such as `JWT_ENABLED`, `WOPI_ENABLED` or `EXAMPLE_ENABLED` acce
 
 An empty value uses the default. Any other value is rejected for `JWT_ENABLED`, `JWT_ENABLED_INBOX` and `JWT_ENABLED_OUTBOX`: the container refuses to start rather than guess whether to authenticate. The same applies to `REDIS_SERVER_TLS` and `REDIS_SENTINEL_TLS`, so a typo cannot turn Redis TLS off. For all other flags it is logged as a warning and the default applies.
 
+### Microsoft core fonts
+
+The image ships the `ttf-mscorefonts-installer` package but not the fonts it downloads. The [Microsoft core fonts EULA](https://corefonts.sourceforge.net/eula.htm) does not allow redistributing them in a published image, and accepting it at build time would bind everyone who pulls the image to a license they never saw. Set `ACCEPT_MSCOREFONTS_EULA=true` to accept it per container instead:
+
+```sh
+docker run -d -p 8080:80 -e ACCEPT_MSCOREFONTS_EULA=true ghcr.io/euro-office/documentserver:latest
+```
+
+On the first start with the flag set, the container downloads Arial, Times New Roman, Courier New and the other core fonts, and the startup AllFonts generation (`GENERATE_FONTS`, true by default) picks them up in the same boot. Without the flag, documents fall back to substitute fonts.
+
 If the docker build stockes because of broken content in cache, for example with error:
 ```sh
 > Skipping ICU (done already).

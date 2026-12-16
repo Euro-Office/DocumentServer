@@ -57,6 +57,12 @@ RUN apt-get update && \
         postgresql postgresql-client redis-server rabbitmq-server \
         nginx sudo nginx-extras supervisor jq util-linux \
         netcat-openbsd xxd openssl tini && \
+    # ttf-mscorefonts-installer is installed below without accepting the
+    # Microsoft EULA on purpose: the EULA does not allow redistributing the
+    # fonts in a published image, and accepting it here would bind every
+    # admin who pulls the image to a license they never saw. With
+    # ACCEPT_MSCOREFONTS_EULA=true the entrypoint accepts it per container
+    # on first start and downloads the fonts then (see entrypoint.sh).
     apt-get install -yq \
         adduser ca-certificates certbot coreutils curl libasound2t64 \
         libcairo2 libcurl4t64 libcurl3t64-gnutls libgtk-3-0t64 libstdc++6 \
