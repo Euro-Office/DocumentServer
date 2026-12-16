@@ -247,6 +247,7 @@ jobs:
     uses: $/.github/workflows/e2e.yml
     with:
       image: ${{ needs.build.outputs.e2e_image }}
+      grep: ${{ !startsWith(github.head_ref, 'release/') && '@smoke' || '' }}
 
   # Upgrade path: boot the last released image against persistent volumes, then
   # boot the image built here on those same volumes. The e2e job only ever sees

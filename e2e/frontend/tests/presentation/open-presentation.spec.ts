@@ -10,6 +10,7 @@ describeOpeningStoredFixture({
   noun: 'presentation',
   ext: 'pptx',
   tag: '@presentation',
+  smoke: true,
   rowClass: 'slide',
   urlExt: /\.pptx/,
   assertEditorApp: expectEditorBundle(/presentationeditor/),
