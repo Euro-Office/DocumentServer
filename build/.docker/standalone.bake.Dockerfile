@@ -48,12 +48,19 @@ RUN groupadd -r -g 103 redis    && useradd -r -u 101 -g redis    -d /var/lib/red
     groupadd -r -g 107 ds       && useradd -r -u 105 -g ds       -d ${EO_ROOT}          -s /usr/sbin/nologin ds
 
 ARG OS_UPDATE_STAMP
-RUN apt-get update && \
-    apt-get upgrade -yq && \
-    ACCEPT_EULA=Y apt-get install -yq --no-install-recommends \
-        postgresql postgresql-client redis-server rabbitmq-server \
-        nginx sudo gdb nginx-extras supervisor jq util-linux \
-        netcat-openbsd xxd openssl tini && \
+# apt doesn't retry a 404 or a size mismatch, which a mirror server that lags
+# behind the index gives for a while: try again on a fresh index
+RUN for attempt in 1 2 3 4 5; do \
+        apt-get update && \
+        apt-get upgrade -yq && \
+        ACCEPT_EULA=Y apt-get install -yq --no-install-recommends \
+            postgresql postgresql-client redis-server rabbitmq-server \
+            nginx sudo gdb nginx-extras supervisor jq util-linux \
+            netcat-openbsd xxd openssl tini && \
+        break; \
+        [ "$attempt" -lt 5 ] || exit 1; \
+        sleep 60; \
+    done && \
     rm -rf /var/lib/apt/lists/*
 
 # Create the 'ds' user that is required by OnlyOffice scripts
