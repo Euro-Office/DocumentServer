@@ -143,6 +143,10 @@ GENERATE_FONTS="${GENERATE_FONTS:-true}"
 MAX_FILE_SIZE="${MAX_FILE_SIZE:-104857600}"
 
 NGINX_WORKER_PROCESSES="${NGINX_WORKER_PROCESSES:-1}"
+# Each open editor holds a websocket that nginx proxies (2 connections), so the
+# Debian default of 768 caps a server at ~380 open documents. Same default as
+# the orchestrated proxy image.
+NGINX_WORKER_CONNECTIONS="${NGINX_WORKER_CONNECTIONS:-4096}"
 NGINX_ACCESS_LOG="${NGINX_ACCESS_LOG:-false}"
 NGINX_CLIENT_MAX_BODY_SIZE="${NGINX_CLIENT_MAX_BODY_SIZE:-100m}"
 SSL_VERIFY_CLIENT="${SSL_VERIFY_CLIENT:-off}"
@@ -461,9 +465,10 @@ fi
 # --------------------------------------------------------------------
 if [ -f "$NGINX_CONFIG_PATH" ]; then
   sed -i "s/^worker_processes.*/worker_processes ${NGINX_WORKER_PROCESSES};/" "$NGINX_CONFIG_PATH"
-  if [ -n "${NGINX_WORKER_CONNECTIONS:-}" ]; then
-    sed -i "s/worker_connections[[:space:]]\+[0-9]\+;/worker_connections ${NGINX_WORKER_CONNECTIONS};/" "$NGINX_CONFIG_PATH"
-  fi
+  sed -i "s/worker_connections[[:space:]]\+[0-9]\+;/worker_connections ${NGINX_WORKER_CONNECTIONS};/" "$NGINX_CONFIG_PATH"
+  # The container's soft fd limit is 1024; raise it for the workers.
+  sed -i "/^worker_rlimit_nofile/d" "$NGINX_CONFIG_PATH"
+  sed -i "/^worker_processes/a worker_rlimit_nofile $((NGINX_WORKER_CONNECTIONS * 4));" "$NGINX_CONFIG_PATH"
   if [ "$NGINX_ACCESS_LOG" = "true" ]; then
     mkdir -p "$EO_LOG"
     touch "${EO_LOG}/nginx.access.log"
