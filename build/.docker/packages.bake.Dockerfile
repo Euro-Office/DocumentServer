@@ -37,13 +37,20 @@ FROM ubuntu:24.04 AS package
     ENV OUT_DIR=${OUT_DIR}
     ENV EXAMPLE_OUT=${EXAMPLE_OUT}
 
-    RUN apt-get update && \
-        apt-get install -yq --no-install-recommends \
-            devscripts dpkg-dev build-essential fakeroot debhelper \
-            rpm m4 curl ca-certificates gnupg symlinks && \
-        curl -fsSL https://deb.nodesource.com/setup_26.x | bash - && \
-        apt-get install -yq --no-install-recommends nodejs && \
-        npm install -g @yao-pkg/pkg && \
+    # apt doesn't retry a 404 or a size mismatch, which a mirror server that
+    # lags behind the index gives for a while: try again on a fresh index
+    RUN for attempt in 1 2 3 4 5; do \
+            apt-get update && \
+            apt-get install -yq --no-install-recommends \
+                devscripts dpkg-dev build-essential fakeroot debhelper \
+                rpm m4 curl ca-certificates gnupg symlinks && \
+            curl -fsSL https://deb.nodesource.com/setup_26.x | bash - && \
+            apt-get install -yq --no-install-recommends nodejs && \
+            npm install -g @yao-pkg/pkg && \
+            break; \
+            [ "$attempt" -lt 5 ] || exit 1; \
+            sleep 60; \
+        done && \
         rm -rf /var/lib/apt/lists/*
 
     #Build files
