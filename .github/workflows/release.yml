@@ -50,7 +50,7 @@ jobs:
   # flag, so a 9.3.x patch tagged after 9.4.0 still publishes but does
   # not take them over (Euro-Office/release#14).
   release-info:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.repository.private && 'self-hosted' || github.event.pull_request.head.repo.fork && 'ubuntu-26.04' || fromJSON(vars.RUNNER_LOW || '"ubuntu-latest"') }}
     permissions:
       contents: read
     outputs:
@@ -79,7 +79,7 @@ jobs:
   # the sanitised tag, plus :latest for the latest stable tag only.
   # ─────────────────────────────────────────────────────────────
   publish-euro-office-images:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.repository.private && 'self-hosted' || github.event.pull_request.head.repo.fork && 'ubuntu-26.04' || fromJSON(vars.RUNNER_MEDIUM || '"ubuntu-latest"') }}
     needs: [build, release-info]
     permissions:
       contents: read
@@ -162,7 +162,7 @@ jobs:
   # changelog as body and the prerelease/latest flags from the tag.
   # ─────────────────────────────────────────────────────────────
   publish-euro-office-release:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.repository.private && 'self-hosted' || github.event.pull_request.head.repo.fork && 'ubuntu-26.04' || fromJSON(vars.RUNNER_LOW || '"ubuntu-latest"') }}
     needs: [build, release-info]
     permissions:
       actions: read
@@ -213,7 +213,7 @@ jobs:
   # depends on.
   # ─────────────────────────────────────────────────────────────
   publish-nextcloud-download-server:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.repository.private && 'self-hosted' || github.event.pull_request.head.repo.fork && 'ubuntu-26.04' || fromJSON(vars.RUNNER_LOW || '"ubuntu-latest"') }}
     needs: build
     permissions:
       actions: read
@@ -258,7 +258,7 @@ jobs:
   # account, whose login is NEXTCLOUD_RELEASES_USER.
   # ─────────────────────────────────────────────────────────────
   publish-nextcloud-images:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.repository.private && 'self-hosted' || github.event.pull_request.head.repo.fork && 'ubuntu-26.04' || fromJSON(vars.RUNNER_MEDIUM || '"ubuntu-latest"') }}
     needs: [build, release-info]
     permissions: {}
     steps:
@@ -294,7 +294,7 @@ jobs:
   # the image job so the release never points at an image that isn't there.
   # ─────────────────────────────────────────────────────────────
   publish-nextcloud-github-release:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.repository.private && 'self-hosted' || github.event.pull_request.head.repo.fork && 'ubuntu-26.04' || fromJSON(vars.RUNNER_LOW || '"ubuntu-latest"') }}
     needs: [build, release-info, publish-nextcloud-images]
     permissions:
       actions: read

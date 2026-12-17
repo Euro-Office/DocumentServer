@@ -43,7 +43,7 @@ env:
 
 jobs:
   scope:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.repository.private && 'self-hosted' || github.event.pull_request.head.repo.fork && 'ubuntu-26.04' || fromJSON(vars.RUNNER_LOW || '"ubuntu-latest"') }}
     permissions: {}
     outputs:
       matrix: ${{ steps.scope.outputs.matrix }}
@@ -107,7 +107,7 @@ jobs:
   #              the publish-nextcloud-* jobs)
   # ─────────────────────────────────────────────────────────────
   build:
-    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || github.event.repository.private && 'self-hosted' || github.event.pull_request.head.repo.fork && 'ubuntu-26.04' || fromJSON(vars.RUNNER_LARGE || '"ubuntu-26.04"') }}
     needs: scope
     outputs:
       # Identical in every matrix leg (depends on the ref only), so it does
