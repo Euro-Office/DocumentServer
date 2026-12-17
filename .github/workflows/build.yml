@@ -54,7 +54,7 @@ env:
 
 jobs:
   scope:
-    runs-on: ${{ github.event.repository.private && 'self-hosted' || 'ubuntu-latest' }}
+    runs-on: ${{ github.event.repository.private && 'self-hosted' || github.event.pull_request.head.repo.fork && 'ubuntu-26.04' || fromJSON(vars.RUNNER_LOW || '"ubuntu-latest"') }}
     permissions: {}
     outputs:
       matrix: ${{ steps.scope.outputs.matrix }}
@@ -124,7 +124,7 @@ jobs:
   # The committed MODIFICATIONS.txt of this repository (.) and each submodule
   # is only a note; every build ships the full records of the pinned commits.
   licence-records:
-    runs-on: ${{ github.event.repository.private && 'self-hosted' || 'ubuntu-latest' }}
+    runs-on: ${{ github.event.repository.private && 'self-hosted' || github.event.pull_request.head.repo.fork && 'ubuntu-26.04' || fromJSON(vars.RUNNER_LOW || '"ubuntu-latest"') }}
     permissions:
       contents: read
     steps:
@@ -150,7 +150,7 @@ jobs:
       nightly: ${{ inputs.nightly }}
 
   build:
-    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || github.event.repository.private && 'self-hosted' || 'ubuntu-latest' }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || github.event.repository.private && 'self-hosted' || github.event.pull_request.head.repo.fork && 'ubuntu-26.04' || fromJSON(vars.RUNNER_LARGE || '"ubuntu-26.04"') }}
     needs: [scope, wait-for-core, licence-records]
     outputs:
       # Identical in every matrix leg (depends on the ref only), so it does
