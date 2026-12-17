@@ -53,7 +53,7 @@ jobs:
   # flag, so a 9.3.x patch tagged after 9.4.0 still publishes but does
   # not take them over (Euro-Office/release#14).
   release-info:
-    runs-on: ${{ github.event.repository.private && 'self-hosted' || 'ubuntu-latest' }}
+    runs-on: ${{ github.event.repository.private && 'self-hosted' || github.event.pull_request.head.repo.fork && 'ubuntu-26.04' || fromJSON(vars.RUNNER_LOW || '"ubuntu-latest"') }}
     permissions:
       contents: read
     outputs:
@@ -83,7 +83,7 @@ jobs:
   # ─────────────────────────────────────────────────────────────
   publish-euro-office-images:
     if: ${{ github.repository == 'Euro-Office/DocumentServer' }}
-    runs-on: ${{ github.event.repository.private && 'self-hosted' || 'ubuntu-latest' }}
+    runs-on: ${{ github.event.repository.private && 'self-hosted' || github.event.pull_request.head.repo.fork && 'ubuntu-26.04' || fromJSON(vars.RUNNER_MEDIUM || '"ubuntu-latest"') }}
     needs: [build, release-info]
     permissions:
       contents: read
@@ -167,7 +167,7 @@ jobs:
   # ─────────────────────────────────────────────────────────────
   publish-euro-office-release:
     if: ${{ github.repository == 'Euro-Office/DocumentServer' }}
-    runs-on: ${{ github.event.repository.private && 'self-hosted' || 'ubuntu-latest' }}
+    runs-on: ${{ github.event.repository.private && 'self-hosted' || github.event.pull_request.head.repo.fork && 'ubuntu-26.04' || fromJSON(vars.RUNNER_LOW || '"ubuntu-latest"') }}
     needs: [build, release-info]
     permissions:
       actions: read
@@ -225,7 +225,7 @@ jobs:
   # ─────────────────────────────────────────────────────────────
   publish-nextcloud-download-server:
     if: ${{ github.repository == 'Euro-Office/DocumentServer' }}
-    runs-on: ${{ github.event.repository.private && 'self-hosted' || 'ubuntu-latest' }}
+    runs-on: ${{ github.event.repository.private && 'self-hosted' || github.event.pull_request.head.repo.fork && 'ubuntu-26.04' || fromJSON(vars.RUNNER_LOW || '"ubuntu-latest"') }}
     needs: build
     permissions:
       actions: read
@@ -271,7 +271,7 @@ jobs:
   # ─────────────────────────────────────────────────────────────
   publish-nextcloud-images:
     if: ${{ github.repository == 'Euro-Office/DocumentServer' }}
-    runs-on: ${{ github.event.repository.private && 'self-hosted' || 'ubuntu-latest' }}
+    runs-on: ${{ github.event.repository.private && 'self-hosted' || github.event.pull_request.head.repo.fork && 'ubuntu-26.04' || fromJSON(vars.RUNNER_MEDIUM || '"ubuntu-latest"') }}
     needs: [build, release-info]
     permissions: {}
     steps:
@@ -308,7 +308,7 @@ jobs:
   # ─────────────────────────────────────────────────────────────
   publish-nextcloud-github-release:
     if: ${{ github.repository == 'Euro-Office/DocumentServer' }}
-    runs-on: ${{ github.event.repository.private && 'self-hosted' || 'ubuntu-latest' }}
+    runs-on: ${{ github.event.repository.private && 'self-hosted' || github.event.pull_request.head.repo.fork && 'ubuntu-26.04' || fromJSON(vars.RUNNER_LOW || '"ubuntu-latest"') }}
     needs: [build, release-info, publish-nextcloud-images]
     permissions:
       actions: read
