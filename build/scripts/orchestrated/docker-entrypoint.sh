@@ -69,11 +69,25 @@ REDIS_TOPOLOGY_HELPER="${REDIS_TOPOLOGY_HELPER:-$(dirname "$0")/../redis-topolog
 [ -r "$REDIS_TOPOLOGY_HELPER" ] || REDIS_TOPOLOGY_HELPER=/usr/local/lib/euro-office/redis-topology.sh
 . "$REDIS_TOPOLOGY_HELPER"
 REDIS_LOCAL_CONFIG="${NODE_CONFIG_DIR:-/etc/$COMPANY_NAME/documentserver}/local.json"
+NODE_CONFIG_OVERRIDE="${NODE_CONFIG:-}"
+[ -n "$NODE_CONFIG_OVERRIDE" ] || NODE_CONFIG_OVERRIDE='{}'
+# A credentials or group override must not turn the Redis data host into a Sentinel.
+if [[ -z "${REDIS_SENTINEL_NODES:-}" ]] && sentinel_name=$(
+  { printf '%s\n' "$NODE_CONFIG_OVERRIDE"; redis_config_file_json "$REDIS_LOCAL_CONFIG"; } |
+    jq -ers "$REDIS_EFFECTIVE_JQ_DEFS"'
+      (.[1] * .[0] | redis_of | .optionsSentinel) |
+      select(.sentinelRootNodes | arrays | length > 0) | .name // ""
+    ' 2>/dev/null
+); then
+  REDIS_SENTINEL_LOCAL_FALLBACK=false
+  REDIS_SENTINEL_IN_CONFIG=true
+fi
+sentinel_group="${REDIS_SENTINEL_GROUP_NAME:-${sentinel_name:-mymaster}}"
 redis_topology_init
 REDIS_SENTINEL_OPTIONS=null
 if [[ "$REDIS_SENTINEL_REQUESTED" == true ]]; then
   REDIS_SENTINEL_OPTIONS=$(redis_build_sentinel_options \
-    "$REDIS_SENTINEL_GROUP_NAME" "$REDIS_SENTINEL_NODES_JSON" \
+    "$sentinel_group" "$REDIS_SENTINEL_NODES_JSON" \
     "${REDIS_SERVER_USER:-}" "${REDIS_SERVER_PWD:-}" "${REDIS_SERVER_DB_NUM:-}" \
     "$REDIS_SENTINEL_USER" "$REDIS_SENTINEL_PASS")
 fi
@@ -145,8 +159,6 @@ fi
 # --------------------------------------------------------------------
 # NODE_CONFIG (exported for Docs services)
 # --------------------------------------------------------------------
-NODE_CONFIG_OVERRIDE="${NODE_CONFIG:-}"
-[ -n "$NODE_CONFIG_OVERRIDE" ] || NODE_CONFIG_OVERRIDE='{}'
 export NODE_CONFIG='{
   "statsd": {
     "useMetrics": '${METRICS_ENABLED:-false}',
