@@ -388,6 +388,7 @@ jobs:
     if: ${{ !cancelled() && needs.publish-nightly-images.result == 'success' }}
     permissions:
       contents: read
+      packages: read
     uses: Euro-Office/smoke/.github/workflows/smoke.yml@37ac90c45cbf3015b73ab0c4504ac99defd98bb2
     with:
       # smoke#1 is not merged, main of Euro-Office/smoke has no checks yet
@@ -400,6 +401,7 @@ jobs:
     if: ${{ !cancelled() && needs.publish-nightly-images.result == 'success' }}
     permissions:
       contents: read
+      packages: read
     uses: Euro-Office/smoke/.github/workflows/smoke.yml@37ac90c45cbf3015b73ab0c4504ac99defd98bb2
     with:
       # smoke#1 is not merged, main of Euro-Office/smoke has no checks yet
@@ -417,6 +419,7 @@ jobs:
       (github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'release/'))
     permissions:
       contents: read
+      packages: read
     uses: Euro-Office/smoke/.github/workflows/smoke.yml@37ac90c45cbf3015b73ab0c4504ac99defd98bb2
     with:
       # smoke#1 is not merged, main of Euro-Office/smoke has no checks yet
