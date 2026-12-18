@@ -377,6 +377,10 @@ if [ -n "${DS_LOG_LEVEL:-}" ] && [ -f "$LOG4JS_CONFIG" ]; then
   mv "${LOG4JS_CONFIG}.tmp" "$LOG4JS_CONFIG"
 fi
 
+# The log folder belongs to root before anything here opens a file in it.
+root_own_log_dirs
+ensure_log_dirs "$SUPERVISOR_CONF_DIR"
+
 # --------------------------------------------------------------------
 # nginx tuning + SSL
 # --------------------------------------------------------------------
@@ -560,8 +564,7 @@ ensure_owner() {
 
 [ "$DB_HOST"   = "localhost" ] && ensure_owner postgres /var/lib/postgresql
 [ "$AMQP_HOST" = "localhost" ] && [ -z "${AMQP_URI:-}" ] && ensure_owner rabbitmq /var/lib/rabbitmq
-ensure_log_dirs "$SUPERVISOR_CONF_DIR"
-ensure_owner ds "$DATA_DIR" "$EO_LOG" "$EO_LIB"
+ensure_owner ds "$DATA_DIR" "$EO_LIB"
 
 # $DATA_DIR holds the persisted secrets and the repair above is recursive, so
 # put the owner back: on a fresh install $PRIVATE_DIR and the WOPI keypair are
