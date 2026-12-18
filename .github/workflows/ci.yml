@@ -363,8 +363,10 @@ jobs:
   # Smoke tests of the published artifacts (Euro-Office/smoke). Report-only
   # for now: none of these is in ci-result's needs, so a failure shows as a
   # red check but never blocks a merge. They run one after another, the
-  # shared runners are small. The workflow ref moves to a tag once
-  # Euro-Office/smoke#1 is merged.
+  # shared runners are small. The image jobs run release v0.1.0. The package
+  # jobs need Euro-Office/smoke#2 (systemd, distros.json, arm64) and run its
+  # head until it is released; that commit is in their `uses:`, `smoke-ref`
+  # and SMOKE_REF: bump them together.
   # The image this pull request just pushed for e2e, same condition as e2e.
   smoke-pr-image:
     needs: build
@@ -404,25 +406,77 @@ jobs:
       artifact: ghcr.io/euro-office/cluster-docs:nightly
       no-server: true # its services need a database, broker and redis next to them
 
-  # The packages are built on manual runs and release/* PRs only (see the
-  # upload in build.yml).
-  smoke-package:
-    needs: [build, smoke-cluster-docs]
+  # The packages are uploaded by the nightly build, manual runs and release/*
+  # PRs only (see the upload in build.yml). The distros come from smoke's
+  # distros.json at the pinned commit, so both repos test the same list.
+  smoke-distros:
+    needs: [plan, build]
     if: |
       !cancelled() &&
       needs.build.result == 'success' &&
-      (github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'release/'))
+      (needs.plan.outputs.nightly == 'true' || github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'release/'))
+    runs-on: ${{ github.event.repository.private && 'self-hosted' || github.event.pull_request.head.repo.fork && 'ubuntu-26.04' || fromJSON(vars.RUNNER_LOW || '"ubuntu-latest"') }}
+    permissions: {}
+    outputs:
+      amd64: ${{ steps.list.outputs.amd64 }}
+      arm64: ${{ steps.list.outputs.arm64 }}
+    steps:
+      - name: Read distros.json of Euro-Office/smoke
+        id: list
+        env:
+          SMOKE_REF: 262b14c099bfffb4f6e0b1dbd9365c77fdb500c7
+        run: |
+          distros=$(curl -fsSL --retry 3 "https://raw.githubusercontent.com/Euro-Office/smoke/$SMOKE_REF/distros.json")
+          {
+            echo "amd64=$(jq -c '[.[] | select(.arch == "amd64")]' <<<"$distros")"
+            echo "arm64=$(jq -c '[.[] | select(.arch == "arm64")]' <<<"$distros")"
+          } >> "$GITHUB_OUTPUT"
+
+  # One distro at a time on the shared amd64 runners.
+  smoke-package-amd64:
+    name: smoke-package-amd64 (${{ matrix.tier }} ${{ matrix.distro }})
+    needs: [smoke-distros, smoke-cluster-docs]
+    if: ${{ !cancelled() && needs.smoke-distros.result == 'success' }}
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include: ${{ fromJSON(needs.smoke-distros.outputs.amd64) }}
     permissions:
       contents: read
       packages: read
-    uses: Euro-Office/smoke/.github/workflows/smoke.yml@37ac90c45cbf3015b73ab0c4504ac99defd98bb2
+    uses: Euro-Office/smoke/.github/workflows/smoke.yml@262b14c099bfffb4f6e0b1dbd9365c77fdb500c7
     with:
-      # smoke#1 is not merged, main of Euro-Office/smoke has no checks yet
-      smoke-ref: 37ac90c45cbf3015b73ab0c4504ac99defd98bb2
+      # Euro-Office/smoke#2, not released yet
+      smoke-ref: 262b14c099bfffb4f6e0b1dbd9365c77fdb500c7
       target: package
-      artifact-name: packages-amd64
-      artifact: '*.deb'
-      distro: ubuntu:24.04
+      artifact-name: packages-${{ matrix.arch }}
+      artifact: '*.${{ matrix.type }}'
+      distro: ${{ matrix.distro }}
+      arch: ${{ matrix.arch }}
+
+  # GitHub's arm64 runners, a few at once.
+  smoke-package-arm64:
+    name: smoke-package-arm64 (${{ matrix.tier }} ${{ matrix.distro }})
+    needs: smoke-distros
+    if: ${{ !cancelled() && needs.smoke-distros.result == 'success' }}
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include: ${{ fromJSON(needs.smoke-distros.outputs.arm64) }}
+    permissions:
+      contents: read
+      packages: read
+    uses: Euro-Office/smoke/.github/workflows/smoke.yml@262b14c099bfffb4f6e0b1dbd9365c77fdb500c7
+    with:
+      # Euro-Office/smoke#2, not released yet
+      smoke-ref: 262b14c099bfffb4f6e0b1dbd9365c77fdb500c7
+      target: package
+      artifact-name: packages-${{ matrix.arch }}
+      artifact: '*.${{ matrix.type }}'
+      distro: ${{ matrix.distro }}
+      arch: ${{ matrix.arch }}
 
   # The one build check for branch protection: the build matrix differs
   # between PRs and full builds, so its per-leg checks cannot be required.
