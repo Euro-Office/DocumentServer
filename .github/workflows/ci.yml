@@ -365,12 +365,28 @@ jobs:
   # red check but never blocks a merge. They run one after another, the
   # shared runners are small. The workflow ref moves to a tag once
   # Euro-Office/smoke#1 is merged.
+  # The image this pull request just pushed for e2e, same condition as e2e.
+  smoke-pr-image:
+    needs: build
+    if: |
+      !cancelled() &&
+      needs.build.result == 'success' &&
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read
+      packages: read
+    uses: Euro-Office/smoke/.github/workflows/smoke.yml@37ac90c45cbf3015b73ab0c4504ac99defd98bb2
+    with:
+      target: image
+      artifact: ${{ needs.build.outputs.e2e_image }}
+
   smoke-image:
-    needs: [plan, publish-nightly-images]
+    needs: [plan, publish-nightly-images, smoke-pr-image]
     if: ${{ !cancelled() && needs.publish-nightly-images.result == 'success' }}
     permissions:
       contents: read
-    uses: Euro-Office/smoke/.github/workflows/smoke.yml@9206a37017d2026b4bfd2fd62ecf3936476c3c95
+    uses: Euro-Office/smoke/.github/workflows/smoke.yml@37ac90c45cbf3015b73ab0c4504ac99defd98bb2
     with:
       target: image
       artifact: ghcr.io/euro-office/documentserver:nightly
@@ -380,7 +396,7 @@ jobs:
     if: ${{ !cancelled() && needs.publish-nightly-images.result == 'success' }}
     permissions:
       contents: read
-    uses: Euro-Office/smoke/.github/workflows/smoke.yml@9206a37017d2026b4bfd2fd62ecf3936476c3c95
+    uses: Euro-Office/smoke/.github/workflows/smoke.yml@37ac90c45cbf3015b73ab0c4504ac99defd98bb2
     with:
       target: image
       artifact: ghcr.io/euro-office/cluster-docs:nightly
@@ -395,7 +411,7 @@ jobs:
       (github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'release/'))
     permissions:
       contents: read
-    uses: Euro-Office/smoke/.github/workflows/smoke.yml@9206a37017d2026b4bfd2fd62ecf3936476c3c95
+    uses: Euro-Office/smoke/.github/workflows/smoke.yml@37ac90c45cbf3015b73ab0c4504ac99defd98bb2
     with:
       target: package
       artifact-name: packages-amd64
