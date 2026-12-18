@@ -378,6 +378,8 @@ jobs:
       packages: read
     uses: Euro-Office/smoke/.github/workflows/smoke.yml@37ac90c45cbf3015b73ab0c4504ac99defd98bb2
     with:
+      # smoke#1 is not merged, main of Euro-Office/smoke has no checks yet
+      smoke-ref: 37ac90c45cbf3015b73ab0c4504ac99defd98bb2
       target: image
       artifact: ${{ needs.build.outputs.e2e_image }}
 
@@ -388,6 +390,8 @@ jobs:
       contents: read
     uses: Euro-Office/smoke/.github/workflows/smoke.yml@37ac90c45cbf3015b73ab0c4504ac99defd98bb2
     with:
+      # smoke#1 is not merged, main of Euro-Office/smoke has no checks yet
+      smoke-ref: 37ac90c45cbf3015b73ab0c4504ac99defd98bb2
       target: image
       artifact: ghcr.io/euro-office/documentserver:nightly
 
@@ -398,6 +402,8 @@ jobs:
       contents: read
     uses: Euro-Office/smoke/.github/workflows/smoke.yml@37ac90c45cbf3015b73ab0c4504ac99defd98bb2
     with:
+      # smoke#1 is not merged, main of Euro-Office/smoke has no checks yet
+      smoke-ref: 37ac90c45cbf3015b73ab0c4504ac99defd98bb2
       target: image
       artifact: ghcr.io/euro-office/cluster-docs:nightly
 
@@ -413,6 +419,8 @@ jobs:
       contents: read
     uses: Euro-Office/smoke/.github/workflows/smoke.yml@37ac90c45cbf3015b73ab0c4504ac99defd98bb2
     with:
+      # smoke#1 is not merged, main of Euro-Office/smoke has no checks yet
+      smoke-ref: 37ac90c45cbf3015b73ab0c4504ac99defd98bb2
       target: package
       artifact-name: packages-amd64
       artifact: '*.deb'
