@@ -28,6 +28,7 @@ e2e/
 │       ├── presentation/      create-, save-, edit-, open-, delete-presentation, presentation-slides
 │       ├── pdf-form/          create-, save-, edit-, delete-pdf-form, open-pdf
 │       ├── mobile/            mobile-editor
+│       ├── embedded/          embedded viewer (type=embedded) per format, and WOPI embedview with a stub host
 │       ├── example-page.spec.ts
 │       ├── own-file.ts                   The `ownFile` fixture: each test's own uploaded, uniquely named file
 │       ├── accessibility.spec.ts         axe WCAG 2.2 AA scans of the editors, report only, run on demand (`@a11y`)
