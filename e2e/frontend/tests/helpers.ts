@@ -23,9 +23,19 @@ const EDITOR_IFRAME = 'iframe[name="frameEditor"]';
  * Wait until a freshly opened editor tab has reached the editor route and the
  * document inside the iframe has finished loading, then focus the editing
  * surface. Returns a frameLocator scoped to the editor iframe.
+ *
+ * `onEditorRoute` runs as soon as the tab is on the editor route, before
+ * anything that can fail while the editor loads. The create-new route names the
+ * file itself and the name is in that URL, so this is the earliest a caller can
+ * take note of a file it has to delete even if the editor never opens.
  */
-async function waitForEditorReady(editorPage: Page, urlExt: RegExp) {
+async function waitForEditorReady(
+  editorPage: Page,
+  urlExt: RegExp,
+  onEditorRoute?: (editorPage: Page) => void,
+) {
   await editorPage.waitForURL(/\/example\/editor/);
+  onEditorRoute?.(editorPage);
   await editorPage.waitForLoadState('domcontentloaded');
   await expect(editorPage).toHaveURL(urlExt);
 
@@ -65,25 +75,36 @@ export async function expectMobileEditorLoaded(frame: FrameLocator) {
  * wait until that editor is ready. Returns the editor tab and a frameLocator
  * scoped to the editor iframe.
  */
-async function openEditorFromLink(page: Page, selector: string, urlExt: RegExp) {
+async function openEditorFromLink(
+  page: Page,
+  selector: string,
+  urlExt: RegExp,
+  onEditorRoute?: (editorPage: Page) => void,
+) {
   await expect(page).toHaveTitle(/ONLYOFFICE|euro-office/i);
 
   const newPagePromise = page.context().waitForEvent('page');
   await page.locator(selector).click();
   const editorPage = await newPagePromise;
 
-  const frame = await waitForEditorReady(editorPage, urlExt);
+  const frame = await waitForEditorReady(editorPage, urlExt, onEditorRoute);
   return { editorPage, frame };
 }
 
 /**
  * Open the example page, create a new document of the requested type, and wait
  * until the editor iframe has finished loading. Returns the editor tab (a new
- * page) and a frameLocator scoped to the editor iframe.
+ * page) and a frameLocator scoped to the editor iframe. `onEditorRoute` is
+ * called with the tab once it is on the editor route, see waitForEditorReady.
  */
-export async function openNewEditor(page: Page, selector: string, urlExt: RegExp) {
+export async function openNewEditor(
+  page: Page,
+  selector: string,
+  urlExt: RegExp,
+  onEditorRoute?: (editorPage: Page) => void,
+) {
   await page.goto('/example/');
-  return openEditorFromLink(page, selector, urlExt);
+  return openEditorFromLink(page, selector, urlExt, onEditorRoute);
 }
 
 /**
@@ -97,92 +118,33 @@ export async function openStoredEditor(page: Page, fileName: string, urlExt: Reg
 }
 
 /**
- * Create a new file of the requested type and return the name the example app
- * generated for it (e.g. `new (3).docx`), leaving no editor tab open.
- *
- * The app names new files itself and redirects the editor tab to
- * `?fileName=<generated name>`, so reading it back off the URL is the only way
- * a test can know which file is its own: the store is server-side and shared by
- * every test (it is keyed by client IP), and spec files run in parallel
- * workers. Tests must therefore scope their assertions to the names they
- * created here and never to the state of the list as a whole.
+ * A readable name for a test's own file, built from the test title:
+ * `an-edit-survives-closing-and-reopening-the-document-1a2b3c4d.docx`. The
+ * suffix keeps retries, repeated runs on a long-lived server and two tests with
+ * the same title apart. `label` tells apart several files of one test.
  */
-export async function createStoredFile(
-  page: Page,
-  selector: string,
-  urlExt: RegExp,
-): Promise<string> {
-  const { editorPage } = await openNewEditor(page, selector, urlExt);
-  // searchParams already percent-decodes; do not decode a second time.
-  const fileName = new URL(editorPage.url()).searchParams.get('fileName');
-  if (!fileName) {
-    throw new Error(`Editor URL carries no fileName parameter: ${editorPage.url()}`);
-  }
-  await editorPage.close();
-  return fileName;
-}
+export const testFileName = (title: string, ext: string, label?: string) => {
+  const slug = [title, label]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 80)
+    .replace(/-+$/, '');
+  return `${slug || 'test'}-${randomUUID().slice(0, 8)}.${ext}`;
+};
 
-/**
- * Selector for a "Create new" link on the example page, by file extension.
- * Matched on href rather than on the link text or its styling class: the href
- * is what decides which file type gets created, so neither a reworded title
- * nor a restyled theme can move it.
- */
-export const newFileLink = (ext: string) => `a[href*="fileExt=${ext}"]`;
-
-/**
- * A short readable name for a test's own document, e.g. `final-save-early-1a2b3c4d.docx`.
- * The random suffix keeps parallel workers and repeated runs on a long-lived
- * server from sharing a name, while the file list stays easy to read. Use
- * uniqueFileName when the name does not need to be read.
- */
-export const shortFileName = (label: string, ext: string) =>
-  `${label}-${randomUUID().slice(0, 8)}.${ext}`;
-
-/** A name no parallel worker can be handed. See uploadStoredFile. */
+/** A name no parallel worker can be handed, for a file the test does not need to read the name of. */
 export const uniqueFileName = (label: string, ext: string) => `e2e-${label}-${randomUUID()}.${ext}`;
 
-// Documents the server ships with, used as upload payloads below so the helper
-// does not depend on fixture files in this repo. Keys are the extensions the
-// example app can create.
+// MIME types of the documents the example app can create, keyed by extension.
 const SAMPLE_MIME: Record<string, string> = {
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   pdf: 'application/pdf',
 };
-
-/**
- * Upload a copy of the server's own sample document under a name of the
- * caller's choosing, and return the name it was stored as.
- *
- * Any test that deletes a file needs this rather than createStoredFile. The
- * create-new route names files itself and always hands out the lowest free
- * index, so deleting `new (3).docx` releases that name back to the pool — a
- * spec in a parallel worker can then recreate it in the window between the
- * delete and the assertion that it is gone, and the assertion fails on a file
- * that is not the one it deleted. A name we chose ourselves is never handed to
- * anybody else.
- *
- * The upload goes over page.request rather than the `#fileupload` input on
- * purpose: this is fixture setup for the deletion tests, and driving the upload
- * UI would make them fail for reasons that have nothing to do with deleting.
- */
-export async function uploadStoredFile(page: Page, fileName: string): Promise<string> {
-  const ext = fileName.split('.').pop() ?? '';
-  const mimeType = SAMPLE_MIME[ext];
-  if (!mimeType) {
-    throw new Error(
-      `No sample document for ".${ext}" — expected one of ${Object.keys(SAMPLE_MIME)}`,
-    );
-  }
-
-  const samplePath = `/example/assets/document-templates/sample/sample.${ext}`;
-  const sample = await page.request.get(samplePath);
-  expect(sample.ok(), `could not read the sample document at ${samplePath}`).toBe(true);
-
-  return postUpload(page, fileName, mimeType, await sample.body());
-}
 
 /**
  * The whole of the text each `frontend/fixtures/` document holds, so a test can
@@ -205,9 +167,8 @@ export type FixtureExt = keyof typeof FIXTURE_TEXT;
  * Upload one of this repo's fixture documents under a name of the caller's
  * choosing, and return the name it was stored as.
  *
- * uploadStoredFile copies a sample the server already ships; this sends a file
- * whose entire content we know, which is what lets the open-* specs assert the
- * editor shows the fixture rather than merely that something opened.
+ * The file's entire content is known, which is what lets the open-* specs
+ * assert the editor shows the fixture rather than merely that something opened.
  *
  * The fixture is checked against FIXTURE_TEXT before it goes up. FIXTURE_TEXT
  * exists twice — here and in make-fixtures.py — so without this a stale or
@@ -227,6 +188,21 @@ export async function uploadFixtureFile(
       'in fixtures/make-fixtures.py have drifted, or the fixture needs rebuilding: ' +
       'python3 -I frontend/fixtures/make-fixtures.py',
   ).toBe(true);
+  return postUpload(page, fileName, SAMPLE_MIME[ext], buffer);
+}
+
+/**
+ * Upload this repo's blank document of the given type under a name of the
+ * caller's choosing. The blank files are the templates the example app's
+ * create-new route copies (document-templates/new/en-US/new.*), so a test that
+ * starts from one sees exactly what it would see after "Create new".
+ */
+export async function uploadBlankFile(
+  page: Page,
+  ext: FixtureExt,
+  fileName: string,
+): Promise<string> {
+  const buffer = await readFile(join(__dirname, '..', 'fixtures', `blank.${ext}`));
   return postUpload(page, fileName, SAMPLE_MIME[ext], buffer);
 }
 
@@ -296,20 +272,23 @@ const SETTLE_TIMEOUT_MS = 20_000;
 const SETTLE_POLL_MS = 500;
 
 /**
- * Wait until a stored file stops changing, i.e. until docservice has finished
- * writing back the editor tab this spec just closed.
+ * Wait until a stored file stops changing, so a write-back from docservice that
+ * is already under way finishes before the file is deleted.
  *
  * Deleting a file releases its name, and the create-new route hands the lowest
- * free name straight to whoever asks next — a spec in a parallel worker. If our
- * write-back is still in flight when that happens, it lands on *their* file and
- * fails their test on content it never typed. Waiting for quiet first keeps the
- * write and the delete in that order.
+ * free name straight to whoever asks next, possibly a spec in a parallel
+ * worker. If our write-back is still in flight when that happens, it lands on
+ * *their* file and fails their test on content it never typed. Waiting for
+ * quiet first keeps the write and the delete in that order.
  *
- * Stability is a mitigation, not a proof: a write-back that has not started yet
- * reads as quiet. The window is sized well past the few seconds docservice
- * takes after the last disconnect, and cleanup only runs once a whole spec is
- * done, so in practice the write has long since begun. Treats "not listed" and
- * "download refused" as quiet — there is nothing left to wait for either way.
+ * Stability is a mitigation, not a proof. A write-back that has not started yet
+ * reads as quiet, and docservice only writes back after the last editor tab of
+ * the file disconnects. The `ownFile` fixture runs this right after each test,
+ * while the test's tabs may still be open, so a file that was opened and not
+ * closed can read as quiet before its write-back has begun. The window is sized
+ * past the few seconds docservice takes after a disconnect. Treats "not listed"
+ * and "download refused" as quiet: there is nothing left to wait for either way,
+ * but each still costs the full stable window.
  */
 async function waitForStoredFileToSettle(
   request: APIRequestContext,
@@ -340,22 +319,20 @@ async function waitForStoredFileToSettle(
 }
 
 /**
- * Remove the files a spec created, and empty the list. Call from afterAll:
+ * Remove stored files by name, and empty the list. The `ownFile` fixture
+ * (own-file.ts) calls it after each test for the files that test uploaded, and
+ * once per worker for the files the create-new route named.
  *
- *     test.afterAll(({ browser }) => cleanUpStoredFiles(browser, createdFiles));
+ * The create-new files are deliberately not deleted per test. The route always
+ * hands out the lowest free name, so deleting `new (3).docx` puts that name
+ * straight back in the pool. The next create-new is handed it while docservice
+ * is still writing the first file back a few seconds after its tab closed, and
+ * that write lands on the second test's file. Waiting until the worker is done
+ * leaves no later test to hand the name to; waiting for the file to settle
+ * first keeps the same from happening to a parallel worker.
  *
- * afterAll rather than afterEach, which looks like the obvious home for this.
- * The create-new route always hands out the lowest free name, so deleting
- * `new (3).docx` puts that name straight back in the pool. Delete between two
- * tests of the same spec and the second is handed the name the first just
- * released — while docservice is still writing the first one back a few
- * seconds after its tab closed. That write then lands on the second test's
- * file and the test fails on content it never typed. Waiting until the whole
- * spec is done leaves no sibling to hand the name to; waiting for the file to
- * settle first keeps the same from happening to a parallel worker.
- *
- * Needs its own context because test fixtures (`page`, `request`) are not
- * available in afterAll; it takes the same baseURL playwright.config.ts does.
+ * Needs its own context because it also runs where the `page` fixture is gone
+ * (worker teardown); it takes the same baseURL playwright.config.ts does.
  */
 export async function cleanUpStoredFiles(browser: Browser, fileNames: string[]): Promise<void> {
   const names = fileNames.splice(0);

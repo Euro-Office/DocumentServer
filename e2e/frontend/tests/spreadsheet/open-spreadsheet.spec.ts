@@ -10,6 +10,7 @@ describeOpeningStoredFixture({
   noun: 'spreadsheet',
   ext: 'xlsx',
   tag: '@spreadsheet',
+  smoke: true,
   rowClass: 'cell',
   urlExt: /\.xlsx/,
   assertEditorApp: expectEditorBundle(/spreadsheeteditor/),

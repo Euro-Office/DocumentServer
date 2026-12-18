@@ -9,4 +9,5 @@ describeStoredFileDeletion({
   ext: 'pptx',
   rowClass: 'slide',
   tag: '@presentation',
+  smoke: true,
 });

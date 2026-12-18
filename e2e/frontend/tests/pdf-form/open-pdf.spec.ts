@@ -14,6 +14,7 @@ describeOpeningStoredFixture({
   noun: 'PDF',
   ext: 'pdf',
   tag: '@pdf',
+  smoke: true,
   rowClass: 'pdf',
   urlExt: /\.pdf/,
   // No bundle to match on, so the editor is asked instead. The other three

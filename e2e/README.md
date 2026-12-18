@@ -21,7 +21,7 @@ e2e/
 │   ├── global-setup.ts        Starts the Docker container, waits for readiness
 │   ├── global-teardown.ts     Saves the server logs, then removes the container
 │   ├── timeouts.ts            The editor wait timeouts and the per-test timeout derived from them
-│   ├── fixtures/              fixture.docx/.xlsx/.pptx/.pdf, and make-fixtures.py which writes them
+│   ├── fixtures/              fixture.* (one known string each) and blank.* (empty documents), and make-fixtures.py which writes fixture.*
 │   └── tests/
 │       ├── document/          create-, save-, edit-, open-, delete-document, document-editing, save-copy-as
 │       ├── spreadsheet/       create-, save-, edit-, open-, delete-spreadsheet, spreadsheet-formula
@@ -29,6 +29,7 @@ e2e/
 │       ├── pdf-form/          create-, save-, edit-, delete-pdf-form, open-pdf
 │       ├── mobile/            mobile-editor
 │       ├── example-page.spec.ts
+│       ├── own-file.ts                   The `ownFile` fixture: each test's own uploaded, uniquely named file
 │       ├── accessibility.spec.ts         axe WCAG 2.2 AA scans of the editors, report only, run on demand (`@a11y`)
 │       ├── final-save.spec.ts            Final save with several editors closed together, an early reopen and two tabs
 │       ├── stored-file-delete.suite.ts   The deletion scenario the four delete-* specs share
@@ -41,8 +42,8 @@ e2e/
 └── .gitignore                 Also read by Prettier, which ignores the generated folders
 ```
 
-The `create-*` and `save-*` specs cover the create-new route (`?fileExt=`); the
-`edit-*`, `open-*` and `delete-*` specs cover a file that is already on the
+The `create-*` specs and `example-page.spec.ts` cover the create-new route (`?fileExt=`); the
+`save-*`, `edit-*`, `open-*` and `delete-*` specs cover a file that is already on the
 server (`?fileName=`), reached by clicking it in "Your documents".
 
 ### Fixtures
@@ -65,14 +66,46 @@ rather than as an editor content mismatch. The OOXML packages are stored
 uncompressed and the PDF content stream is left uncompressed, to keep that
 check a plain byte search; they are a few KB either way.
 
+### Every test works on its own file
+
+Each test uploads its own blank document, opens only that file, and deletes it
+when the test ends, pass or fail. The `ownFile` fixture in
+`frontend/tests/own-file.ts` does this, and names the file after the test
+(`testFileName`), for example `an-edit-survives-closing-and-reopening-1a2b3c4d.docx`.
+
+Why:
+
+- The create-new route hands out the lowest free name (`new (N).ext`), so two
+  parallel workers, or a test and a leftover from an earlier run, could open or
+  delete each other's file. Own names make that impossible.
+- A failing test is easy to trace: the file name says which test made it.
+- Nothing piles up on a long-lived server (`E2E_BASE_URL`), because cleanup runs
+  even when the test fails.
+- Tests that must use the create-new route (it is what they test) hand the
+  app-named file to `ownFile.track()`. Those are deleted once per worker, not
+  per test, because a freed name goes straight to the next create-new while
+  docservice may still be writing the first file.
+
+The blank files in `frontend/fixtures/blank.*` are byte-for-byte copies of the
+templates that create-new uses, `document-templates/new/en-US/new.docx`, `.xlsx`,
+`.pptx` and `.pdf` (the `document-templates` submodule, installed in the image
+under `/var/www/euro-office/documentserver/document-templates/`), so a test
+starting from one sees what a user sees. They are not generated. If those
+templates change upstream, check the copies against an image and update them:
+
+```sh
+for e in docx xlsx pptx pdf; do
+  docker run --rm --entrypoint cat ghcr.io/euro-office/documentserver:latest-dev \
+    /var/www/euro-office/documentserver/document-templates/new/en-US/new.$e | cmp - frontend/fixtures/blank.$e
+done
+```
+
 The file store is server-side and shared by every spec (it is keyed by client
 IP) while spec files run in parallel workers, so a spec may only assert on rows
-it created itself, never on the list as a whole. The create-new route hands out
-the lowest free name, so a name freed by a delete can be handed straight to
-another worker: the delete specs therefore upload under a generated unique name
-(`uniqueFileName`), and cleanup waits for a file to stop changing before
-removing it. Each spec deletes what it created in `afterAll`, which matters
-when running against a long-lived server via `E2E_BASE_URL`.
+it created itself, never on the list as a whole. `ownFile` deletes each test's
+files when the test ends, and cleanup waits for a file to stop changing before
+removing it, which matters when running against a long-lived server via
+`E2E_BASE_URL`.
 
 ## Prerequisites
 
@@ -157,13 +190,37 @@ test.describe('Document - create new document', { tag: ['@document', '@smoke', '
 - Every test has exactly one area tag and `@regression` (the `@a11y` scans carry `@a11y` instead of `@regression`). Tests that also qualify for the smoke set add `@smoke`.
 - Tag every new test when you write it. Keep to the area names above: do not introduce a second spelling such as `@sheet` or `@pdf-form`.
 
-**`@smoke`** is a fast check that the basics work on a new build or image, run before the full suite.
+**`@smoke`** is the set that runs on every pull request and every build of `main`, including the nightly build. The suite will keep growing, and running all of it on every PR would make CI slow, so smoke holds one test for each core user action of each editor. If one of them fails, the editor is broken for users, whatever else is wrong.
 
-- Qualifies: a test that opens an editor and confirms it loads, or covers the one core action of an area, such as create-new.
-- Keep it small: at most one or two smoke tests per area. A smoke test must be quick and stable, with no known flakiness and no long multi-step flow.
+The smoke set today (30 tests):
+
+| Area         | Smoke | Tests                                                                    |
+| ------------ | ----- | ------------------------------------------------------------------------ |
+| Document     | 6     | create, delete, edit, edit and reopen, open, save                        |
+| Presentation | 7     | create, delete, edit, edit and reopen, open, save, build a deck (slides) |
+| PDF form     | 6     | create, delete, edit, edit and reopen, open, save                        |
+| Spreadsheet  | 6     | create, delete, edit, edit and reopen, open, save                        |
+| Mobile       | 3     | one load check per editor                                                |
+| Visio        | 2     | open a `.vsdx` on desktop, open a `.vsdx` on mobile                      |
+
+The logic behind the selection:
+
+- Every editor gets the same core actions (document differs only in the delete test, see below), so a gap in one editor shows up at once: **create** (the create-new route), **open** an existing file, **edit** it, **save** it and **reopen** to see the edit survived, and **delete** it. Presentation, PDF form and spreadsheet use the shared delete test, which deletes an uploaded file from the file list. Document's smoke delete test is a different scenario, "deleting one document leaves the others in place", which deletes one of two files and checks the other stays (the shared test also runs for document, as `@regression` only).
+- One test per action and editor. Variants (other formats, other content, error paths) stay `@regression` only. For example, "Save Copy As" tests are not smoke.
+- Mobile only checks that each editor loads.
+- Visio is view-only and has no create-new template, so its two tests only open an uploaded file. They were smoke before this selection and are kept as they were.
+- Presentation also has "build a deck of 3 slides", because adding slides is the core action of that editor.
+
+Rules for adding to it:
+
+- Add a smoke test only for a core action that no smoke test of that editor covers yet, and update the table above in the same change.
+- A smoke test must be stable (no known flakiness) and reasonably short. Check with `--repeat-each=10` before tagging.
+- New feature tests, edge cases and bug regressions are `@regression` only.
 - Run it on every build, image or deploy.
 
-**`@regression`** is the full suite, which checks that existing behaviour has not broken. It includes every test, smoke tests too. Run it before a release, after larger changes, and in CI.
+**`@regression`** is the full suite, which checks that existing behaviour has not broken. It includes every test, smoke tests too. Run it before a release (the release workflow runs all of it) and after larger changes. Pull request and main CI runs only `@smoke` (`grep: '@smoke'` in `ci.yml`, passed to `e2e.yml`).
+
+> **The nightly gate is smoke only.** The nightly build is the `chore/nightly-submodule-bump` pull request into `main`. It runs the same e2e job as every other PR, so `:nightly` and `:latest-dev` are published once the 30 smoke tests (and the upgrade check) pass. The full `@regression` suite does not gate them. It runs only on a release tag, in `release.yml`, and that run starts after the images are published, so a failure there does not stop the release. To change this, pass an empty `grep` to `e2e.yml` for the nightly build in `ci.yml`.
 
 **`@a11y`** marks the axe accessibility scans in `accessibility.spec.ts`. They only attach a violation summary per editor to the Playwright report and assert nothing yet, so `playwright.config.ts` skips them by default (`grepInvert`), in CI too. Set `E2E_A11Y=1` to run them. They will join `@regression` once per-editor baselines and assertions land.
 
