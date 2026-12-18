@@ -52,12 +52,14 @@ test(
   async ({ page }) => {
     const { editorPage } = await openNewEditor(page, 'a.try-editor.slide', /\.pptx/);
     const themes = await editorApi(editorPage, () => {
-      const w = window as unknown as { AscCommon: { g_defaultThemes: string[] } };
-      return w.AscCommon.g_defaultThemes;
+      const w = window as unknown as { AscCommon?: { g_defaultThemes?: string[] } };
+      return w.AscCommon?.g_defaultThemes ?? [];
     });
 
     const missing = THEMES.filter((name) => !themes.includes(name));
+    const unexpected = themes.filter((name) => !THEMES.includes(name));
     expect(missing, 'Missing themes').toEqual([]);
+    expect(unexpected, 'Unexpected themes').toEqual([]);
     expect(themes).toHaveLength(THEMES.length);
   },
 );

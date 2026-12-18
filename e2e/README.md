@@ -25,7 +25,7 @@ e2e/
 │   └── tests/
 │       ├── document/          create-, save-, edit-, open-, delete-document, document-editing, save-copy-as
 │       ├── spreadsheet/       create-, save-, edit-, open-, delete-spreadsheet, spreadsheet-formula
-│       ├── presentation/      create-, save-, edit-, open-, delete-presentation, presentation-slides
+│       ├── presentation/      create-, save-, edit-, open-, delete-presentation, presentation-slides, presentation-themes
 │       ├── pdf-form/          create-, save-, edit-, delete-pdf-form, open-pdf
 │       ├── mobile/            mobile-editor
 │       ├── example-page.spec.ts
