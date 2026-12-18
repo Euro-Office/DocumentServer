@@ -392,10 +392,20 @@ assert_config "$(effective_config "$config")" '
   .sentinelRootNodes == [{host:"a",port:26379},{host:"b",port:26379}] and
   .name == "new-master" and .sentinelClientOptions.password == "test-pass"
 '
-config=$(ORCHESTRATED_TEST_LOCAL_JSON="$sentinel_config" run_config local_sentinel_explicit_nodes \
-  REDIS_SENTINEL_NODES=override:26380)
+config=$(ORCHESTRATED_TEST_LOCAL_JSON='{"services":{"CoAuthoring":{"redis":{"optionsSentinel":{"name":"file-master"}}}}}' \
+  run_config node_config_sentinel_nodes \
+  NODE_CONFIG='{"services":{"CoAuthoring":{"redis":{"optionsSentinel":{"sentinelRootNodes":[{"host":"a","port":26379}]}}}}}' \
+  REDIS_SENTINEL_PASS=test-pass)
 assert_config "$(effective_config "$config")" '
-  .services.CoAuthoring.redis.optionsSentinel.sentinelRootNodes == [{host:"override",port:26380}]
+  .services.CoAuthoring.redis.optionsSentinel |
+  .sentinelRootNodes == [{host:"a",port:26379}] and
+  .name == "file-master" and .sentinelClientOptions.password == "test-pass"
+'
+config=$(ORCHESTRATED_TEST_LOCAL_JSON="$sentinel_config" run_config local_sentinel_explicit_nodes \
+  sentinel_name=ignored REDIS_SENTINEL_NODES=override:26380)
+assert_config "$(effective_config "$config")" '
+  .services.CoAuthoring.redis.optionsSentinel |
+  .name == "mymaster" and .sentinelRootNodes == [{host:"override",port:26380}]
 '
 
 # An environment topology replaces the other one in local.json (null, not {}).
