@@ -360,6 +360,48 @@ jobs:
           docker rm -f "$CONTAINER-old" "$CONTAINER-new" >/dev/null 2>&1 || true
           docker volume rm -f "$VOLUME_DB" "$VOLUME_DATA" "$VOLUME_LIB" >/dev/null 2>&1 || true
 
+  # Smoke tests of the published artifacts (Euro-Office/smoke). Report-only
+  # for now: none of these is in ci-result's needs, so a failure shows as a
+  # red check but never blocks a merge. They run one after another, the
+  # shared runners are small. The workflow ref moves to a tag once
+  # Euro-Office/smoke#1 is merged.
+  smoke-image:
+    needs: [plan, publish-nightly-images]
+    if: ${{ !cancelled() && needs.publish-nightly-images.result == 'success' }}
+    permissions:
+      contents: read
+    uses: Euro-Office/smoke/.github/workflows/smoke.yml@9206a37017d2026b4bfd2fd62ecf3936476c3c95
+    with:
+      target: image
+      artifact: ghcr.io/euro-office/documentserver:nightly
+
+  smoke-cluster-docs:
+    needs: [publish-nightly-images, smoke-image]
+    if: ${{ !cancelled() && needs.publish-nightly-images.result == 'success' }}
+    permissions:
+      contents: read
+    uses: Euro-Office/smoke/.github/workflows/smoke.yml@9206a37017d2026b4bfd2fd62ecf3936476c3c95
+    with:
+      target: image
+      artifact: ghcr.io/euro-office/cluster-docs:nightly
+
+  # The packages are built on manual runs and release/* PRs only (see the
+  # upload in build.yml).
+  smoke-package:
+    needs: [build, smoke-cluster-docs]
+    if: |
+      !cancelled() &&
+      needs.build.result == 'success' &&
+      (github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'release/'))
+    permissions:
+      contents: read
+    uses: Euro-Office/smoke/.github/workflows/smoke.yml@9206a37017d2026b4bfd2fd62ecf3936476c3c95
+    with:
+      target: package
+      artifact-name: packages-amd64
+      artifact: '*.deb'
+      distro: ubuntu:24.04
+
   # The one build check for branch protection: the build matrix differs
   # between PRs and full builds, so its per-leg checks cannot be required.
   ci-result:
