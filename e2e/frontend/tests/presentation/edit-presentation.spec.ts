@@ -14,7 +14,7 @@ import {
   saveAndReopen,
   selectShapeText,
   selectedText,
-  undoButton,
+  undoEnabled,
 } from '../helpers';
 import { DOCUMENT_SAVED, EDITOR_CONTENT_READ } from '../../timeouts';
 
@@ -65,7 +65,7 @@ test.describe(
         // keys on every retry and change the state it is reading.
         await selectShapeText(editorPage, 1);
         await expect.poll(() => selectedText(editorPage)).toBe(TITLE);
-        await expect(undoButton(frame)).not.toHaveClass(/disabled/);
+        expect(await undoEnabled(frame)).toBe(true);
       });
     });
 

@@ -4,7 +4,7 @@
  */
 
 import { test, expect, Page } from '@playwright/test';
-import { openNewEditor, editorApi, downloadStoredFile, saveAndReopen } from '../helpers';
+import { openNewEditor, editorApi, downloadStoredFile, saveAndReopen, undoEnabled } from '../helpers';
 import { DOCUMENT_SAVED } from '../../timeouts';
 
 // What each cell holds as text.
@@ -53,7 +53,7 @@ test.describe('Spreadsheet - add data and save', { tag: ['@spreadsheet', '@regre
       }
 
       // 4. The edit registered: the undo button is no longer disabled.
-      await expect(frame.locator('#slot-btn-undo button').first()).not.toHaveClass(/disabled/);
+      expect(await undoEnabled(frame)).toBe(true);
 
       // 5. Read each cell back through the automation API.
       for (const [cell, text] of CELLS) {

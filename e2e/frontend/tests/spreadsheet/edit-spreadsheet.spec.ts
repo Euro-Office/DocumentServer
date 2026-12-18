@@ -11,7 +11,7 @@ import {
   saveAndReopen,
   selectCell,
   selectedCellText,
-  undoButton,
+  undoEnabled,
 } from '../helpers';
 import { DOCUMENT_SAVED } from '../../timeouts';
 
@@ -55,7 +55,7 @@ test.describe(
         await selectCell(frame, 'A1');
         await expect.poll(() => selectedCellText(editorPage)).toBe(VALUE);
 
-        await expect(undoButton(frame)).not.toHaveClass(/disabled/);
+        expect(await undoEnabled(frame)).toBe(true);
       });
     });
 

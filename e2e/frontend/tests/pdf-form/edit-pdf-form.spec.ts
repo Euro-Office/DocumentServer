@@ -10,7 +10,7 @@ import {
   openStoredEditor,
   readDocumentText,
   saveAndReopen,
-  undoButton,
+  undoEnabled,
 } from '../helpers';
 import { DOCUMENT_SAVED, EDITOR_CONTENT_READ } from '../../timeouts';
 
@@ -46,7 +46,7 @@ test.describe('PDF form editor - editing a stored file', { tag: ['@pdf', '@regre
     await test.step('typed text reaches the form', async () => {
       await editorPage.keyboard.type(TEXT);
       expect(await readDocumentText(editorPage)).toBe(TEXT);
-      await expect(undoButton(frame)).not.toHaveClass(/disabled/);
+      expect(await undoEnabled(frame)).toBe(true);
     });
   });
 

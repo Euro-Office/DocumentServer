@@ -4,15 +4,15 @@
  */
 
 import { test, expect } from '@playwright/test';
+import { EDITOR_TYPES, openRibbonTab, undoEnabled } from './helpers';
 import { EDITOR_IFRAME_ATTACH, EDITOR_LOAD } from '../timeouts';
 
 const EXAMPLE_PATH = '/example/';
 
-const EDITOR_TYPES = [
-  { label: 'Document', selector: 'a.try-editor.word', fileExt: 'docx', tag: '@document' },
-  { label: 'Spreadsheet', selector: 'a.try-editor.cell', fileExt: 'xlsx', tag: '@spreadsheet' },
-  { label: 'Presentation', selector: 'a.try-editor.slide', fileExt: 'pptx', tag: '@presentation' },
-] as const;
+// PDF create-new has its own specs in pdf-form/ (the example page's PDF link
+// creates a form, not a plain PDF), so this generic create-new smoke covers
+// the three main editors only.
+const CREATE_NEW_TYPES = EDITOR_TYPES.filter((e) => e.label !== 'PDF');
 
 test.describe('Example page - Create new', { tag: '@regression' }, () => {
   test.beforeEach(async ({ page }) => {
@@ -20,7 +20,7 @@ test.describe('Example page - Create new', { tag: '@regression' }, () => {
     await expect(page).toHaveTitle(/ONLYOFFICE|euro-office/i);
   });
 
-  for (const editor of EDITOR_TYPES) {
+  for (const editor of CREATE_NEW_TYPES) {
     // eslint-disable-next-line playwright/valid-test-tags -- tag comes from the table above
     test(`Create new ${editor.label}`, { tag: editor.tag }, async ({ page }) => {
       // Register the new-tab handler BEFORE clicking so the event is not missed
@@ -36,7 +36,7 @@ test.describe('Example page - Create new', { tag: '@regression' }, () => {
       await editorPage.waitForLoadState('domcontentloaded');
 
       // 1. URL contains the correct file extension in the fileName param
-      await expect(editorPage).toHaveURL(new RegExp(`\\.${editor.fileExt}`));
+      await expect(editorPage).toHaveURL(editor.fileExt);
 
       // 2. DocsAPI replaces the #iframeEditor mount point with an <iframe name="frameEditor">.
       //    Assert that iframe is present and its src points to the document editor app.
@@ -53,24 +53,18 @@ test.describe('Example page - Create new', { tag: '@regression' }, () => {
       await expect(frame.locator('#loading-mask')).toBeHidden({ timeout: EDITOR_LOAD });
 
       // 4. Verify the Insert tab is clickable and becomes active.
-      const insertTab = frame.locator('a[data-tab="ins"]');
-      await insertTab.click();
-      await expect(frame.locator('li.ribtab:has(a[data-tab="ins"])')).toHaveClass(/active/);
+      await openRibbonTab(frame, 'ins');
 
       // 5. Verify the View tab is clickable and becomes active.
-      const viewTab = frame.locator('a[data-tab="view"]');
-      await viewTab.click();
-      await expect(frame.locator('li.ribtab:has(a[data-tab="view"])')).toHaveClass(/active/);
+      await openRibbonTab(frame, 'view');
 
       // 6. Verify typing into the editor works.
       //    Click the Home tab first to return to the editing surface, then click
       //    the canvas area and type. A successful keystroke enables the undo button.
-      await frame.locator('a[data-tab="home"]').click();
+      await openRibbonTab(frame, 'home');
       await frame.locator('#editor_sdk').click();
       await editorPage.keyboard.type('Hello');
-      await expect(frame.locator('#slot-btn-undo button').first()).not.toHaveClass(/disabled/, {
-        timeout: 5_000,
-      });
+      expect(await undoEnabled(frame)).toBe(true);
     });
   }
 });

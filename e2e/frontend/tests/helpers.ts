@@ -131,6 +131,41 @@ export async function createStoredFile(
 export const newFileLink = (ext: string) => `a[href*="fileExt=${ext}"]`;
 
 /**
+ * The editor types the example page can create, with the selector of their
+ * create link, the file-extension pattern of their editor route, and the
+ * area tag a test exercising them carries.
+ */
+export const EDITOR_TYPES = [
+  { label: 'Document', selector: 'a.try-editor.word', fileExt: /\.docx/, tag: '@document' },
+  { label: 'Spreadsheet', selector: 'a.try-editor.cell', fileExt: /\.xlsx/, tag: '@spreadsheet' },
+  {
+    label: 'Presentation',
+    selector: 'a.try-editor.slide',
+    fileExt: /\.pptx/,
+    tag: '@presentation',
+  },
+  { label: 'PDF', selector: newFileLink('pdf'), fileExt: /\.pdf/, tag: '@pdf' },
+] as const;
+
+export type EditorLabel = (typeof EDITOR_TYPES)[number]['label'];
+
+/** Look up an editor type by its label, e.g. editorFor('Document'). */
+export function editorFor(label: EditorLabel) {
+  const editor = EDITOR_TYPES.find((e) => e.label === label);
+  if (!editor) throw new Error(`Unknown editor label: ${label}`);
+  return editor;
+}
+
+/**
+ * Switch the ribbon to the given tab (its `data-tab` value, e.g. 'home',
+ * 'ins', 'view') and wait until it became the active one.
+ */
+export async function openRibbonTab(frame: FrameLocator, tab: string): Promise<void> {
+  await frame.locator(`a[data-tab="${tab}"]`).click();
+  await expect(frame.locator(`li.ribtab:has(a[data-tab="${tab}"])`)).toHaveClass(/active/);
+}
+
+/**
  * A short readable name for a test's own document, e.g. `final-save-early-1a2b3c4d.docx`.
  * The random suffix keeps parallel workers and repeated runs on a long-lived
  * server from sharing a name, while the file list stays easy to read. Use
@@ -376,6 +411,25 @@ export async function cleanUpStoredFiles(browser: Browser, fileNames: string[]):
   }
 }
 
+/** The editor iframe's content frame, located from the editor tab. */
+async function editorFrame(editorPage: Page) {
+  const handle = await editorPage.locator(EDITOR_IFRAME).elementHandle();
+  if (!handle) throw new Error('editor iframe not found');
+  const frame = await handle.contentFrame();
+  if (!frame) throw new Error('editor iframe has no content frame');
+  return frame;
+}
+
+/**
+ * Evaluate a function inside the editor iframe and return its result. Unlike
+ * `editorApi` this does not require the automation API, so it can reach
+ * application globals such as `Common` or query the raw DOM. The function is
+ * serialized, so it must be self-contained (no closures over test scope).
+ */
+export async function editorFrameEvaluateFn<T>(editorPage: Page, fn: () => T): Promise<T> {
+  return (await editorFrame(editorPage)).evaluate(fn);
+}
+
 /**
  * Evaluate a function against the editor's automation API (window.Asc.editor)
  * inside the editor iframe. The function is serialized, so it must be
@@ -383,12 +437,7 @@ export async function cleanUpStoredFiles(browser: Browser, fileNames: string[]):
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function editorApi<T>(editorPage: Page, fn: (api: any) => T): Promise<T> {
-  const handle = await editorPage.locator(EDITOR_IFRAME).elementHandle();
-  if (!handle) throw new Error('editor iframe not found');
-  const frame = await handle.contentFrame();
-  if (!frame) throw new Error('editor iframe has no content frame');
-
-  return frame.evaluate((body) => {
+  return (await editorFrame(editorPage)).evaluate((body) => {
     const w = window as unknown as { Asc?: { editor?: unknown } };
     const api = w.Asc?.editor;
     if (!api) throw new Error('window.Asc.editor not available');
@@ -512,6 +561,12 @@ export async function reopenEditor(page: Page, editorUrl: string) {
 /** The undo toolbar button, present in every desktop editor. */
 export const undoButton = (frame: ReturnType<Page['frameLocator']>) =>
   frame.locator('#slot-btn-undo button').first();
+
+/** Whether the undo toolbar button is enabled — true once the document has an edit. */
+export async function undoEnabled(frame: FrameLocator): Promise<boolean> {
+  const cls = await undoButton(frame).getAttribute('class');
+  return cls === null || !/(^|\s)disabled(\s|$)/.test(cls);
+}
 
 /**
  * Read the whole text of the open document: Select All, ask the automation API
