@@ -605,10 +605,11 @@ jobs:
           if-no-files-found: warn
           retention-days: ${{ startsWith(github.ref, 'refs/tags/') && 90 || 14 }}
 
-      # Lets a release/v* PR or a manual dispatch be tried out before tagging;
-      # on tags publish-euro-office-release attaches them to the release.
+      # Lets a release/v* PR or a manual dispatch be tried out before tagging,
+      # and the nightly smoke-test them (kept a day); on tags
+      # publish-euro-office-release attaches them to the release.
       - name: Upload packages as artifact (euro-office)
-        if: matrix.brand.name == 'euro-office' && (github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'release/') || startsWith(github.ref, 'refs/tags/'))
+        if: matrix.brand.name == 'euro-office' && (inputs.nightly || github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'release/') || startsWith(github.ref, 'refs/tags/'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages-${{ matrix.arch }}
@@ -616,4 +617,4 @@ jobs:
             build/deploy/packages/*.deb
             build/deploy/packages/*.rpm
           if-no-files-found: error
-          retention-days: 7
+          retention-days: ${{ inputs.nightly && 1 || 7 }}
