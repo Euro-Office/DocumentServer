@@ -376,10 +376,8 @@ jobs:
     permissions:
       contents: read
       packages: read
-    uses: Euro-Office/smoke/.github/workflows/smoke.yml@37ac90c45cbf3015b73ab0c4504ac99defd98bb2
+    uses: Euro-Office/smoke/.github/workflows/smoke.yml@4f910ba00b777f2e09a5370a1409e9dd123a6c09 # v0.1.0
     with:
-      # smoke#1 is not merged, main of Euro-Office/smoke has no checks yet
-      smoke-ref: 37ac90c45cbf3015b73ab0c4504ac99defd98bb2
       target: image
       artifact: ${{ needs.build.outputs.e2e_image }}
 
@@ -389,10 +387,8 @@ jobs:
     permissions:
       contents: read
       packages: read
-    uses: Euro-Office/smoke/.github/workflows/smoke.yml@37ac90c45cbf3015b73ab0c4504ac99defd98bb2
+    uses: Euro-Office/smoke/.github/workflows/smoke.yml@4f910ba00b777f2e09a5370a1409e9dd123a6c09 # v0.1.0
     with:
-      # smoke#1 is not merged, main of Euro-Office/smoke has no checks yet
-      smoke-ref: 37ac90c45cbf3015b73ab0c4504ac99defd98bb2
       target: image
       artifact: ghcr.io/euro-office/documentserver:nightly
 
@@ -402,12 +398,11 @@ jobs:
     permissions:
       contents: read
       packages: read
-    uses: Euro-Office/smoke/.github/workflows/smoke.yml@37ac90c45cbf3015b73ab0c4504ac99defd98bb2
+    uses: Euro-Office/smoke/.github/workflows/smoke.yml@4f910ba00b777f2e09a5370a1409e9dd123a6c09 # v0.1.0
     with:
-      # smoke#1 is not merged, main of Euro-Office/smoke has no checks yet
-      smoke-ref: 37ac90c45cbf3015b73ab0c4504ac99defd98bb2
       target: image
       artifact: ghcr.io/euro-office/cluster-docs:nightly
+      no-server: true # its services need a database, broker and redis next to them
 
   # The packages are built on manual runs and release/* PRs only (see the
   # upload in build.yml).
