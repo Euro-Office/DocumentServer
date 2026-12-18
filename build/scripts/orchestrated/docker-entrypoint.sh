@@ -72,6 +72,7 @@ REDIS_LOCAL_CONFIG="${NODE_CONFIG_DIR:-/etc/$COMPANY_NAME/documentserver}/local.
 NODE_CONFIG_OVERRIDE="${NODE_CONFIG:-}"
 [ -n "$NODE_CONFIG_OVERRIDE" ] || NODE_CONFIG_OVERRIDE='{}'
 # A credentials or group override must not turn the Redis data host into a Sentinel.
+sentinel_name=
 if [[ -z "${REDIS_SENTINEL_NODES:-}" ]] && sentinel_name=$(
   { printf '%s\n' "$NODE_CONFIG_OVERRIDE"; redis_config_file_json "$REDIS_LOCAL_CONFIG" 2>/dev/null; } |
     jq -ers "$REDIS_EFFECTIVE_JQ_DEFS"'
