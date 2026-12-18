@@ -23,7 +23,7 @@ env:
 
 jobs:
   e2e:
-    runs-on: ${{ github.event.repository.private && 'self-hosted' || 'ubuntu-latest' }}
+    runs-on: ${{ github.event.repository.private && 'self-hosted' || github.event.pull_request.head.repo.fork && 'ubuntu-26.04' || fromJSON(vars.RUNNER_MEDIUM || '"ubuntu-latest"') }}
     permissions:
       contents: read
       packages: read
