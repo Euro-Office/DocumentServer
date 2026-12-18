@@ -384,12 +384,13 @@ assert_config "$(effective_config "$config")" '
   .sentinelRootNodes == [{host:"a",port:26379},{host:"b",port:26379}] and .name == "new-master"
 '
 
-config=$(run_config node_config_sentinel_password NODE_CONFIG="$sentinel_config" \
+config=$(ORCHESTRATED_TEST_LOCAL_JSON="$sentinel_config" run_config node_config_sentinel_group \
+  NODE_CONFIG='{"services":{"CoAuthoring":{"redis":{"optionsSentinel":{"name":"new-master"}}}}}' \
   REDIS_SERVER_HOST=redis-master REDIS_SENTINEL_PASS=test-pass)
-assert_config "$config" '
+assert_config "$(effective_config "$config")" '
   .services.CoAuthoring.redis.optionsSentinel |
   .sentinelRootNodes == [{host:"a",port:26379},{host:"b",port:26379}] and
-  .sentinelClientOptions.password == "test-pass"
+  .name == "new-master" and .sentinelClientOptions.password == "test-pass"
 '
 config=$(ORCHESTRATED_TEST_LOCAL_JSON="$sentinel_config" run_config local_sentinel_explicit_nodes \
   REDIS_SENTINEL_NODES=override:26380)
@@ -414,8 +415,8 @@ ORCHESTRATED_TEST_LOCAL_JSON='{"services":{"CoAuthoring":{"redis":{"optionsClust
 # it; the entrypoint warns without quoting it.
 config=$(ORCHESTRATED_TEST_LOCAL_JSON="{\"services\":{\"CoAuthoring\":{\"redis\":{\"options\":{\"password\":\"$diagnostic_password\"" \
   run_config local_invalid DB_PWD="$diagnostic_password")
-grep -Fq 'could not parse' "$TMP_DIR/local_invalid/output" || {
-  echo 'local_invalid: missing warning' >&2
+[[ $(grep -Fc 'could not parse' "$TMP_DIR/local_invalid/output") == 1 ]] || {
+  echo 'local_invalid: expected exactly one warning' >&2
   exit 1
 }
 assert_private_diagnostic local_invalid
