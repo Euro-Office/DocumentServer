@@ -363,10 +363,8 @@ jobs:
   # Smoke tests of the published artifacts (Euro-Office/smoke). Report-only
   # for now: none of these is in ci-result's needs, so a failure shows as a
   # red check but never blocks a merge. They run one after another, the
-  # shared runners are small. The image jobs run release v0.1.0. The package
-  # jobs need Euro-Office/smoke#2 (systemd, distros.json, arm64) and run its
-  # head until it is released; that commit is in their `uses:`, `smoke-ref`
-  # and SMOKE_REF: bump them together.
+  # shared runners are small. All jobs run the same smoke release: bump
+  # every `uses:` pin and SMOKE_REF together (Renovate bumps the pins).
   # The image this pull request just pushed for e2e, same condition as e2e.
   smoke-pr-image:
     needs: build
@@ -378,7 +376,7 @@ jobs:
     permissions:
       contents: read
       packages: read
-    uses: Euro-Office/smoke/.github/workflows/smoke.yml@4f910ba00b777f2e09a5370a1409e9dd123a6c09 # v0.1.0
+    uses: Euro-Office/smoke/.github/workflows/smoke.yml@13e7456f40fb9adad7d3f5e4d4e82a7f800ab110 # v0.2.0
     with:
       target: image
       artifact: ${{ needs.build.outputs.e2e_image }}
@@ -389,7 +387,7 @@ jobs:
     permissions:
       contents: read
       packages: read
-    uses: Euro-Office/smoke/.github/workflows/smoke.yml@4f910ba00b777f2e09a5370a1409e9dd123a6c09 # v0.1.0
+    uses: Euro-Office/smoke/.github/workflows/smoke.yml@13e7456f40fb9adad7d3f5e4d4e82a7f800ab110 # v0.2.0
     with:
       target: image
       artifact: ghcr.io/euro-office/documentserver:nightly
@@ -400,7 +398,7 @@ jobs:
     permissions:
       contents: read
       packages: read
-    uses: Euro-Office/smoke/.github/workflows/smoke.yml@4f910ba00b777f2e09a5370a1409e9dd123a6c09 # v0.1.0
+    uses: Euro-Office/smoke/.github/workflows/smoke.yml@13e7456f40fb9adad7d3f5e4d4e82a7f800ab110 # v0.2.0
     with:
       target: image
       artifact: ghcr.io/euro-office/cluster-docs:nightly
@@ -424,7 +422,7 @@ jobs:
       - name: Read distros.json of Euro-Office/smoke
         id: list
         env:
-          SMOKE_REF: 262b14c099bfffb4f6e0b1dbd9365c77fdb500c7
+          SMOKE_REF: v0.2.0
         run: |
           distros=$(curl -fsSL --retry 3 "https://raw.githubusercontent.com/Euro-Office/smoke/$SMOKE_REF/distros.json")
           {
@@ -445,10 +443,8 @@ jobs:
     permissions:
       contents: read
       packages: read
-    uses: Euro-Office/smoke/.github/workflows/smoke.yml@262b14c099bfffb4f6e0b1dbd9365c77fdb500c7
+    uses: Euro-Office/smoke/.github/workflows/smoke.yml@13e7456f40fb9adad7d3f5e4d4e82a7f800ab110 # v0.2.0
     with:
-      # Euro-Office/smoke#2, not released yet
-      smoke-ref: 262b14c099bfffb4f6e0b1dbd9365c77fdb500c7
       target: package
       artifact-name: packages-${{ matrix.arch }}
       artifact: '*.${{ matrix.type }}'
@@ -468,10 +464,8 @@ jobs:
     permissions:
       contents: read
       packages: read
-    uses: Euro-Office/smoke/.github/workflows/smoke.yml@262b14c099bfffb4f6e0b1dbd9365c77fdb500c7
+    uses: Euro-Office/smoke/.github/workflows/smoke.yml@13e7456f40fb9adad7d3f5e4d4e82a7f800ab110 # v0.2.0
     with:
-      # Euro-Office/smoke#2, not released yet
-      smoke-ref: 262b14c099bfffb4f6e0b1dbd9365c77fdb500c7
       target: package
       artifact-name: packages-${{ matrix.arch }}
       artifact: '*.${{ matrix.type }}'
