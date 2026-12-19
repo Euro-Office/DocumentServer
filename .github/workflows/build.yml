@@ -606,7 +606,8 @@ jobs:
           retention-days: ${{ startsWith(github.ref, 'refs/tags/') && 90 || 14 }}
 
       # Lets a release/v* PR or a manual dispatch be tried out before tagging,
-      # and the nightly smoke-test them (kept two days, as the nightly start time varies); on tags
+      # and Euro-Office/smoke's daily run test the nightly's packages (kept two
+      # days, as the nightly start time varies); on tags
       # publish-euro-office-release attaches them to the release.
       - name: Upload packages as artifact (euro-office)
         if: matrix.brand.name == 'euro-office' && (inputs.nightly || github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'release/') || startsWith(github.ref, 'refs/tags/'))
