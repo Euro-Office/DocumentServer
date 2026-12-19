@@ -412,7 +412,7 @@ jobs:
   # One distro at a time on the shared amd64 runners.
   smoke-package-amd64:
     name: smoke-package-amd64 (${{ matrix.tier }} ${{ matrix.distro }})
-    needs: smoke-distros
+    needs: [smoke-distros, smoke-pr-image]
     if: ${{ !cancelled() && needs.smoke-distros.result == 'success' }}
     strategy:
       fail-fast: false
