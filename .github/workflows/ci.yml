@@ -376,43 +376,22 @@ jobs:
     permissions:
       contents: read
       packages: read
-    uses: Euro-Office/smoke/.github/workflows/smoke.yml@13e7456f40fb9adad7d3f5e4d4e82a7f800ab110 # v0.2.0
+    uses: Euro-Office/smoke/.github/workflows/smoke.yml@f14ad09d2c8c06434eecadc5eeca68d12474cc65 # v0.3.0
     with:
       target: image
       artifact: ${{ needs.build.outputs.e2e_image }}
 
-  smoke-image:
-    needs: [plan, publish-nightly-images, smoke-pr-image]
-    if: ${{ !cancelled() && needs.publish-nightly-images.result == 'success' }}
-    permissions:
-      contents: read
-      packages: read
-    uses: Euro-Office/smoke/.github/workflows/smoke.yml@13e7456f40fb9adad7d3f5e4d4e82a7f800ab110 # v0.2.0
-    with:
-      target: image
-      artifact: ghcr.io/euro-office/documentserver:nightly
-
-  smoke-cluster-docs:
-    needs: [publish-nightly-images, smoke-image]
-    if: ${{ !cancelled() && needs.publish-nightly-images.result == 'success' }}
-    permissions:
-      contents: read
-      packages: read
-    uses: Euro-Office/smoke/.github/workflows/smoke.yml@13e7456f40fb9adad7d3f5e4d4e82a7f800ab110 # v0.2.0
-    with:
-      target: image
-      artifact: ghcr.io/euro-office/cluster-docs:nightly
-      no-server: true # its services need a database, broker and redis next to them
-
-  # The packages are uploaded by the nightly build, manual runs and release/*
-  # PRs only (see the upload in build.yml). The distros come from smoke's
-  # distros.json at the pinned commit, so both repos test the same list.
+  # The packages of release/* PRs and manual runs on every distro, as a check
+  # before a release (see the upload in build.yml). The nightly images and the
+  # packages of the nightly run in Euro-Office/smoke's daily run instead, which
+  # downloads them from here. The distros come from smoke's distros.json at
+  # the pinned commit, so both repos test the same list.
   smoke-distros:
-    needs: [plan, build]
+    needs: build
     if: |
       !cancelled() &&
       needs.build.result == 'success' &&
-      (needs.plan.outputs.nightly == 'true' || github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'release/'))
+      (github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'release/'))
     runs-on: ${{ github.event.repository.private && 'self-hosted' || github.event.pull_request.head.repo.fork && 'ubuntu-26.04' || fromJSON(vars.RUNNER_LOW || '"ubuntu-latest"') }}
     permissions: {}
     outputs:
@@ -422,7 +401,7 @@ jobs:
       - name: Read distros.json of Euro-Office/smoke
         id: list
         env:
-          SMOKE_REF: v0.2.0
+          SMOKE_REF: v0.3.0
         run: |
           distros=$(curl -fsSL --retry 3 "https://raw.githubusercontent.com/Euro-Office/smoke/$SMOKE_REF/distros.json")
           {
@@ -433,7 +412,7 @@ jobs:
   # One distro at a time on the shared amd64 runners.
   smoke-package-amd64:
     name: smoke-package-amd64 (${{ matrix.tier }} ${{ matrix.distro }})
-    needs: [smoke-distros, smoke-cluster-docs]
+    needs: smoke-distros
     if: ${{ !cancelled() && needs.smoke-distros.result == 'success' }}
     strategy:
       fail-fast: false
@@ -443,7 +422,7 @@ jobs:
     permissions:
       contents: read
       packages: read
-    uses: Euro-Office/smoke/.github/workflows/smoke.yml@13e7456f40fb9adad7d3f5e4d4e82a7f800ab110 # v0.2.0
+    uses: Euro-Office/smoke/.github/workflows/smoke.yml@f14ad09d2c8c06434eecadc5eeca68d12474cc65 # v0.3.0
     with:
       target: package
       artifact-name: packages-${{ matrix.arch }}
@@ -464,7 +443,7 @@ jobs:
     permissions:
       contents: read
       packages: read
-    uses: Euro-Office/smoke/.github/workflows/smoke.yml@13e7456f40fb9adad7d3f5e4d4e82a7f800ab110 # v0.2.0
+    uses: Euro-Office/smoke/.github/workflows/smoke.yml@f14ad09d2c8c06434eecadc5eeca68d12474cc65 # v0.3.0
     with:
       target: package
       artifact-name: packages-${{ matrix.arch }}
