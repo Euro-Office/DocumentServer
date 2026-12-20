@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-FileCopyrightText: Euro-Office contributors
+
+name: Stable build
+
+# Builds the packages of the newest stable-X.Y branch once a day, so that
+# Euro-Office/smoke can test the backports before the next release. Runs
+# ci.yml on that branch by workflow_dispatch, which builds every arch and
+# brand and uploads packages-amd64 and packages-arm64 (kept 7 days), but
+# pushes no release, :nightly or :latest-dev image.
+#
+# Skipped when the branch tip is a vX.Y.* tag (the release has those
+# packages), when a run for the tip is still going, or when one succeeded
+# less than 6 days ago (its artifacts are still there).
+#
+# Contract for Euro-Office/smoke: take the newest successful ci.yml run with
+# event workflow_dispatch on the newest stable-X.Y branch (not stable-X.Y.Z)
+# whose head_sha is not a release tag commit, and download its
+# packages-<arch> artifacts.
+
+on:
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+
+jobs:
+  dispatch:
+    if: github.repository == 'Euro-Office/DocumentServer'
+    runs-on: ${{ github.event.repository.private && 'self-hosted' || fromJSON(vars.RUNNER_LOW || '"ubuntu-latest"') }}
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+
+      - name: Dispatch CI on the newest stable branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          target=$(git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" 'refs/heads/stable-*' 'refs/tags/v*' |
+            .github/scripts/stable-build-target.sh)
+          if [[ -z "$target" ]]; then
+            echo "::notice::The newest stable branch is at a release tag, nothing to build."
+            exit 0
+          fi
+          read -r branch sha <<<"$target"
+          recent=$(gh run list -R "$GITHUB_REPOSITORY" --workflow ci.yml --branch "$branch" --commit "$sha" \
+              --event workflow_dispatch --limit 20 --json status,conclusion,createdAt \
+            --jq '[.[] | select(.status != "completed" or (.conclusion == "success" and (.createdAt | fromdateiso8601) > now - 6 * 86400))] | length')
+          if [[ "$recent" != 0 ]]; then
+            echo "::notice::$branch at $sha is built already or still building."
+            exit 0
+          fi
+          gh workflow run ci.yml -R "$GITHUB_REPOSITORY" --ref "$branch"
+          echo "::notice::Dispatched ci.yml on $branch at $sha."
