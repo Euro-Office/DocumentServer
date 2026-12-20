@@ -10,13 +10,13 @@ name: Stable build
 # pushes no release, :nightly or :latest-dev image.
 #
 # Skipped when the branch tip is a vX.Y.* tag (the release has those
-# packages), when a run for the tip is still going, or when one succeeded
-# less than 6 days ago (its artifacts are still there).
+# packages), when this workflow's run for the tip is still going, or when one
+# succeeded less than 6 days ago (its artifacts are still there).
 #
 # Contract for Euro-Office/smoke: take the newest successful ci.yml run with
 # event workflow_dispatch on the newest stable-X.Y branch (not stable-X.Y.Z)
-# whose head_sha is not a release tag commit, and download its
-# packages-<arch> artifacts.
+# whose head_sha is not a release tag commit and that github-actions[bot]
+# triggered (this workflow), and download its packages-<arch> artifacts.
 
 on:
   schedule:
@@ -54,9 +54,10 @@ jobs:
             exit 0
           fi
           read -r branch sha <<<"$target"
-          recent=$(gh run list -R "$GITHUB_REPOSITORY" --workflow ci.yml --branch "$branch" --commit "$sha" \
-              --event workflow_dispatch --limit 20 --json status,conclusion,createdAt \
-            --jq '[.[] | select(.status != "completed" or (.conclusion == "success" and (.createdAt | fromdateiso8601) > now - 6 * 86400))] | length')
+          # a person's manual run may use other submodule branches: only this workflow's runs count
+          recent=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=$branch&head_sha=$sha&event=workflow_dispatch&per_page=20" \
+            --jq '[.workflow_runs[] | select(.triggering_actor.login == "github-actions[bot]")
+              | select(.status != "completed" or (.conclusion == "success" and (.created_at | fromdateiso8601) > now - 6 * 86400))] | length')
           if [[ "$recent" != 0 ]]; then
             echo "::notice::$branch at $sha is built already or still building."
             exit 0
