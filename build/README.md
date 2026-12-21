@@ -96,6 +96,12 @@ pruning the docker build cache might help:
 docker buildx prune -a
 ```
 
+### Open documents and nginx connections
+
+Every open editor holds a websocket that nginx proxies, which takes 2 nginx connections. `NGINX_WORKER_CONNECTIONS` (default `4096`) is the limit of the nginx worker, so the default allows about 2000 documents open at once. Set it to about twice the number of documents you expect to be open at the same time.
+
+nginx also needs 4 times that many open files (`worker_rlimit_nofile`, 16384 by default), so the hard `nofile` limit of the container has to be at least that high. Docker's default is enough. With a lower hard limit, for example `--ulimit nofile=1024:1024`, nginx cannot raise its own limit: the entrypoint then lowers the number of connections to fit below the limit and prints a warning at startup.
+
 ## Building packages
 
 Packages are built inside Docker using a multi-stage build. The `packages` stage
