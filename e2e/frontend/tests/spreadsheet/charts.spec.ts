@@ -218,12 +218,11 @@ test.describe('Spreadsheet - charts', { tag: ['@spreadsheet', '@regression'] }, 
     expect((await readCharts(reopened.editorPage))[0]).toEqual(before);
   });
 
-  // Known bug sdkjs#180.
+  // Regression test for sdkjs#180, fixed in sdkjs#181.
   test(
     'a chart can be inserted on a sheet whose name contains a comma',
-    { tag: ['@known-bug'], annotation: { type: 'issue', description: 'sdkjs#180' } },
+    { annotation: { type: 'issue', description: 'sdkjs#180' } },
     async ({ ownFile }) => {
-      test.fail(true, 'sdkjs#180: "ERROR! Invalid cell range" for a sheet named A,B');
       test.info().annotations.push({
         type: 'description',
         description:
