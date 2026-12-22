@@ -15,11 +15,13 @@ architecture.
 
 | Workflow | Cache tag it writes | Cache tags it reads |
 |---|---|---|
-| `build.yml` | `<ref>-<brand prefix><target>-buildcache-<arch>` | its own, then `main-<brand prefix><target>-buildcache-<arch>` |
+| `build.yml` | `<ref>-<brand prefix><target>-buildcache-<arch>` | its own, then `<fallback>-<brand prefix><target>-buildcache-<arch>` |
 | `dev-images.yml` | `dev-<slug>-<target>-<arch>` | its own, then `main-<target>-buildcache-<arch>` |
 
 - `<ref>` is the branch, PR or tag name with `/` and `+` replaced by `-`, for
   example `main`, `458-merge` or `v9.3.6-rc.1`.
+- `<fallback>` is `main`, or for a tag the cache of its release pull request,
+  see [below](#who-reads-and-writes-what).
 - `<brand prefix>` is empty for euro-office and `nextcloud-office-` for that brand.
 - `<slug>` is the dev branch name as built by `.github/scripts/dev-images.sh slug`.
 - `<arch>` is `amd64` or `arm64`.
@@ -45,12 +47,14 @@ gets no cache override.
 | Build | Writes | Reads |
 |---|---|---|
 | push to `main` | `main-*` | `main-*` |
-| pull request or tag | `<ref>-*` | `<ref>-*`, then `main-*` |
+| pull request | `<ref>-*` | `<ref>-*`, then `main-*` |
+| release pull request (`release/<tag>`) | `release-<tag>-*` | `release-<tag>-*`, then `main-*` |
+| tag | `<tag>-*` | `<tag>-*`, then `release-<tag>-*` |
 | `dev/<feature>` branch | `dev-<slug>-*` | `dev-<slug>-*`, then `main-*` |
 
-`main-*` is only ever written by `main` builds. Every other build adds it as a second
-`cache-from` and never as a `cache-to`, so no branch can change a cache that others
-rely on.
+`main-*` is only ever written by `main` builds. The second cache in the table is only
+ever a `cache-from` and never a `cache-to`, so no branch can change the cache of
+`main`. A tag has no fallback to `main`.
 
 ## No commit sha in the name
 
