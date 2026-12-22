@@ -189,6 +189,7 @@ jobs:
           NO_CACHE_INPUT: ${{ github.event.inputs.no_cache }}
           ARCH: ${{ matrix.arch }}
           BRAND: ${{ matrix.brand.name }}
+          HEAD_REF: ${{ github.head_ref }}
         run: |
           REF_NAME=$(echo "$GITHUB_REF_NAME" | tr '/+' '--')
           echo "ref_name=${REF_NAME}" >> $GITHUB_OUTPUT
@@ -213,8 +214,18 @@ jobs:
           # falls back to main. Tags need no per-commit key (7b0fb05): release
           # tags are never moved, a content change gets a new version, and
           # layers are keyed by content anyway.
-          echo "cache_ref=${REF_NAME}" >> $GITHUB_OUTPUT
-          echo "cache_fallback=main"   >> $GITHUB_OUTPUT
+          # A release PR (release/<tag>) builds what its tag builds again after
+          # the merge, so it names its cache after the branch and the tag reads
+          # that instead of main's, whose core is another one.
+          CACHE_REF="${REF_NAME}"
+          CACHE_FALLBACK=main
+          if [[ "$HEAD_REF" == release/* ]]; then
+            CACHE_REF=$(echo "$HEAD_REF" | tr '/+' '--')
+          elif [[ "$IS_TAG" == "true" ]]; then
+            CACHE_FALLBACK="release-${REF_NAME}"
+          fi
+          echo "cache_ref=${CACHE_REF}"           >> $GITHUB_OUTPUT
+          echo "cache_fallback=${CACHE_FALLBACK}" >> $GITHUB_OUTPUT
 
           # docker target: push on default branch and git tags. Tags push
           # <tag>-<arch>; publish-euro-office-images only moves :latest for
