@@ -3,20 +3,21 @@
 
 name: Stable build
 
-# Builds the packages of the newest stable-X.Y branch once a day, so that
-# Euro-Office/smoke can test the backports before the next release. Runs
-# ci.yml on that branch by workflow_dispatch, which builds every arch and
-# brand and uploads packages-amd64 and packages-arm64 (kept 7 days), but
-# pushes no release, :nightly or :latest-dev image.
+# Builds the packages of the stable-X.Y branch of the newest release's line
+# once a day, so that Euro-Office/smoke can test the backports before the next
+# release. Runs ci.yml on that branch by workflow_dispatch, which builds every
+# arch and brand and uploads packages-amd64 and packages-arm64 (kept 7 days),
+# but pushes no release, :nightly or :latest-dev image.
 #
-# Skipped when the branch tip is a vX.Y.* tag (the release has those
-# packages), when this workflow's run for the tip is still going, or when one
-# succeeded less than 6 days ago (its artifacts are still there).
+# Nothing is dispatched when the branch tip is a final release tag, when this
+# workflow's run for the tip is still going, or when its packages are less
+# than 6 days old. When the last run for the tip ended without packages, this
+# workflow fails instead of building it again: re-run that ci.yml run.
 #
-# Contract for Euro-Office/smoke: take the newest successful ci.yml run with
-# event workflow_dispatch on the newest stable-X.Y branch (not stable-X.Y.Z)
-# whose head_sha is not a release tag commit and that github-actions[bot]
-# triggered (this workflow), and download its packages-<arch> artifacts.
+# Contract for Euro-Office/smoke: take the newest completed ci.yml run with
+# event workflow_dispatch and actor github-actions[bot] (this workflow, also
+# after a person re-ran it) on that branch, of a commit newer than the release,
+# that has packages-<arch> artifacts for both arches. Red test legs don't matter.
 
 on:
   schedule:
@@ -42,7 +43,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: .github/scripts
 
-      - name: Dispatch CI on the newest stable branch
+      - name: Dispatch CI on the stable branch
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -50,17 +51,27 @@ jobs:
           target=$(git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" 'refs/heads/stable-*' 'refs/tags/v*' |
             .github/scripts/stable-build-target.sh)
           if [[ -z "$target" ]]; then
-            echo "::notice::The newest stable branch is at a release tag, nothing to build."
+            echo "::notice::The stable branch is at a release tag, nothing to build."
             exit 0
           fi
           read -r branch sha <<<"$target"
           # a person's manual run may use other submodule branches: only this workflow's runs count
-          recent=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=$branch&head_sha=$sha&event=workflow_dispatch&per_page=20" \
-            --jq '[.workflow_runs[] | select(.triggering_actor.login == "github-actions[bot]")
-              | select(.status != "completed" or (.conclusion == "success" and (.created_at | fromdateiso8601) > now - 6 * 86400))] | length')
-          if [[ "$recent" != 0 ]]; then
-            echo "::notice::$branch at $sha is built already or still building."
-            exit 0
-          fi
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=$branch&head_sha=$sha&event=workflow_dispatch&per_page=20" \
+            --jq '.workflow_runs[] | select(.actor.login == "github-actions[bot]") | {id, status, conclusion, created_at}')
+          state=$(while read -r run; do
+              [[ -n "$run" ]] || continue
+              gh api "repos/$GITHUB_REPOSITORY/actions/runs/$(jq .id <<<"$run")/artifacts?per_page=100" |
+                jq --argjson run "$run" '$run + {artifacts}'
+            done <<<"$runs" | jq -s . | .github/scripts/stable-build-state.sh)
+          case $state in
+            skip)
+              echo "::notice::$branch at $sha is built already or still building."
+              exit 0
+              ;;
+            failed)
+              echo "::error::The last build of $branch at $sha made no packages. Fix the branch, or re-run that ci.yml run."
+              exit 1
+              ;;
+          esac
           gh workflow run ci.yml -R "$GITHUB_REPOSITORY" --ref "$branch"
           echo "::notice::Dispatched ci.yml on $branch at $sha."
