@@ -20,7 +20,7 @@ const VALUE = 'Euro-Office e2e';
 
 test.describe(
   'Spreadsheet editor - editing a stored file',
-  { tag: ['@spreadsheet', '@regression'] },
+  { tag: ['@spreadsheet', '@smoke', '@regression'] },
   () => {
     // Editor state only; persistence is the next test. See edit-document.spec.ts.
     test('enter a value into a spreadsheet reopened from the file list', async ({ ownFile }) => {

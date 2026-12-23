@@ -9,4 +9,5 @@ describeStoredFileDeletion({
   ext: 'xlsx',
   rowClass: 'cell',
   tag: '@spreadsheet',
+  smoke: true,
 });
