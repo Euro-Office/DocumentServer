@@ -13,9 +13,12 @@
 #
 # --services also requires Docker and checks the bundled Redis startup decision
 # beyond ENTRYPOINT_CONFIG_ONLY, using the current scripts in a disposable
-# container. Services and the final process handoff are intercepted; this does
-# not test live Redis connectivity. The default image is the locally available
-# ghcr.io/euro-office/documentserver:latest-dev; no image is pulled or built.
+# container. Services, prepare4shutdown and the final process handoff are
+# intercepted; this does not test live Redis connectivity or saving documents.
+# The shutdown test sends SIGTERM to the entrypoint and checks that the drain
+# runs before supervisord and the bundled services are stopped. The default
+# image is the locally available ghcr.io/euro-office/documentserver:latest-dev;
+# no image is pulled or built.
 # Only scripts and the config fixture are mounted, read-only, with no network.
 # Invoke the supporting harness and --container-services only through --services.
 #
@@ -249,6 +252,18 @@ check_topology node_config_cluster cluster NODE_CONFIG="$node_config_cluster"
 check_topology env_sentinel sentinel REDIS_SENTINEL_GROUP_NAME=mymaster REDIS_SENTINEL_NODES=sentinel-a:26379
 check_topology env_cluster cluster REDIS_CLUSTER_NODES=cluster-a:7000
 
+# Auto-assembly is written only when requested; leaving it unset keeps the
+# server default untouched.
+config=$(run_entrypoint auto_assembly)
+assert_config "$config" '(.services.CoAuthoring | has("autoAssembly")) | not'
+config=$(run_entrypoint auto_assembly_on AUTO_ASSEMBLY_ENABLED=yes AUTO_ASSEMBLY_INTERVAL=10m)
+assert_config "$config" '
+  .services.CoAuthoring.autoAssembly.enable == true and
+  .services.CoAuthoring.autoAssembly.interval == "10m"
+'
+config=$(run_entrypoint auto_assembly_off AUTO_ASSEMBLY_ENABLED=false)
+assert_config "$config" '.services.CoAuthoring.autoAssembly.enable == false'
+
 if [[ $SERVICE_START == true ]]; then
   echo 'standalone entrypoint Redis service startup: PASS (24 cases)'
 
@@ -292,6 +307,74 @@ EOF
   check_plugins plugins_both $'pluginsmanager [-r] [false] [--update=@LIST@]\npluginsmanager [-r] [false] [--install=ai]' \
     PLUGINS_UPDATE_ON_START=true PLUGINS_INSTALL=ai
   echo 'standalone entrypoint plugin startup: PASS (5 cases)'
+
+  # A trapped TERM drains open documents before supervisord and the bundled
+  # services are stopped. Only the disposable service container can run the
+  # entrypoint past configuration generation.
+  printf '%s\n' shutdown_drain >"$TMP_DIR/current-case"
+  shutdown_dir="$TMP_DIR/shutdown_drain"
+  mkdir -p "$shutdown_dir/conf" "$shutdown_dir/data"
+  cp "$DEFAULT_CONFIG" "$shutdown_dir/conf/local.json"
+  : >"$shutdown_dir/calls"
+  env -i \
+    PATH="$TMP_DIR/bin:$PATH" \
+    ENTRYPOINT_CALLS="$shutdown_dir/calls" \
+    EO_ROOT="$shutdown_dir/root" \
+    EO_LOG="$shutdown_dir/log" \
+    EO_LIB="$shutdown_dir/lib" \
+    EO_CONF="$shutdown_dir/conf" \
+    DATA_DIR="$shutdown_dir/data" \
+    ENTRYPOINT_CONFIG_ONLY=false \
+    JWT_ENABLED=false \
+    GENERATE_FONTS=false \
+    PLUGINS_ENABLED=false \
+    AMQP_URI=amqp://unused \
+    ENTRYPOINT_SUPERVISORD_SLEEP=1 \
+    ENTRYPOINT_PREPARE_SLEEP=0.2 \
+    sh "$ENTRYPOINT" >"$shutdown_dir/output" 2>&1 &
+  entrypoint_pid=$!
+
+  for _ in $(seq 1 100); do
+    grep -Fq 'handoff -- /usr/bin/supervisord' "$shutdown_dir/calls" && break
+    if ! kill -0 "$entrypoint_pid" 2>/dev/null; then
+      echo 'shutdown_drain: entrypoint exited before starting supervisord' >&2
+      exit 1
+    fi
+    sleep 0.1
+  done
+  grep -Fq 'handoff -- /usr/bin/supervisord' "$shutdown_dir/calls" || {
+    echo 'shutdown_drain: supervisord was not started' >&2
+    exit 1
+  }
+  # Let the stub install its TERM trap before the signal arrives.
+  sleep 0.2
+  kill -TERM "$entrypoint_pid"
+  status=0
+  wait "$entrypoint_pid" || status=$?
+  if (( status != 0 )); then
+    echo "shutdown_drain: entrypoint exited $status" >&2
+    exit 1
+  fi
+
+  prepare_line=$(grep -nFx 'prepare4shutdown' "$shutdown_dir/calls" | head -n1 | cut -d: -f1)
+  term_line=$(grep -nFx 'supervisord TERM' "$shutdown_dir/calls" | head -n1 | cut -d: -f1)
+  postgres_line=$(grep -nFx 'service postgresql stop' "$shutdown_dir/calls" | head -n1 | cut -d: -f1)
+  if [[ -z $prepare_line || -z $term_line || $prepare_line -ge $term_line ]]; then
+    echo 'shutdown_drain: documents were not drained before supervisord stopped' >&2
+    cat "$shutdown_dir/calls" >&2
+    exit 1
+  fi
+  if [[ -z $postgres_line || $term_line -ge $postgres_line ]]; then
+    echo 'shutdown_drain: PostgreSQL was stopped before supervisord' >&2
+    cat "$shutdown_dir/calls" >&2
+    exit 1
+  fi
+  assert_call_count "$shutdown_dir/calls" 1 'prepare4shutdown'
+  assert_call_count "$shutdown_dir/calls" 1 'supervisord TERM'
+  assert_call_count "$shutdown_dir/calls" 1 'service postgresql stop'
+  assert_call_count "$shutdown_dir/calls" 1 'service redis-server stop'
+  assert_call_count "$shutdown_dir/calls" 1 'service nginx stop'
+  echo 'standalone entrypoint shutdown drain: PASS'
   exit 0
 fi
 
