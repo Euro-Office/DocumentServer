@@ -85,6 +85,48 @@ Boolean settings such as `JWT_ENABLED`, `WOPI_ENABLED` or `EXAMPLE_ENABLED` acce
 
 An empty value uses the default. Any other value is rejected for `JWT_ENABLED`, `JWT_ENABLED_INBOX` and `JWT_ENABLED_OUTBOX`: the container refuses to start rather than guess whether to authenticate. The same applies to `REDIS_SERVER_TLS` and `REDIS_SENTINEL_TLS`, so a typo cannot turn Redis TLS off. For all other flags it is logged as a warning and the default applies.
 
+### Graceful shutdown
+
+On `SIGTERM` or `SIGINT` (for example `docker stop` or `docker compose down`), the
+standalone entrypoint first asks the document server to save and close open
+documents by running `documentserver-prepare4shutdown.sh`, then stops
+`supervisord` and the bundled services.
+
+The server waits at least 30 seconds before it reports the drain complete, so the
+default 10 second Docker stop timeout kills the container before the drain
+finishes. Give the container more time, for example:
+
+```sh
+docker stop -t 120 <container>
+```
+
+or in Compose:
+
+```yaml
+services:
+  documentserver:
+    stop_grace_period: 120s
+```
+
+With open documents or pending saves the drain can take longer; increase the
+timeout if needed. Keep the storage behind the document server (for example
+Nextcloud) reachable until the container has stopped, so the save callbacks can
+still complete.
+
+### Periodic saving of open documents
+
+By default the server keeps unsaved changes in memory until all editors close a
+document. Set `AUTO_ASSEMBLY_ENABLED=true` to periodically save open documents as
+well, which limits what a crash or `SIGKILL` can lose to one interval:
+
+```sh
+docker run ... -e AUTO_ASSEMBLY_ENABLED=true -e AUTO_ASSEMBLY_INTERVAL=5m ghcr.io/euro-office/documentserver:latest
+```
+
+`AUTO_ASSEMBLY_INTERVAL` uses the server's duration format; the server default
+is `5m`. Leaving the variables unset keeps the server default
+(`autoAssembly.enable` is `false`).
+
 If the docker build stockes because of broken content in cache, for example with error:
 ```sh
 > Skipping ICU (done already).

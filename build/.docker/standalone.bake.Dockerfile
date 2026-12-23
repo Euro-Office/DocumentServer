@@ -180,4 +180,7 @@ RUN /usr/bin/documentserver-generate-allfonts.sh true && \
     . /usr/local/lib/euro-office/fonts-fingerprint.sh && \
     fonts_fingerprint ${EO_ROOT} > ${EO_ROOT}/.fonts-fingerprint
 
-ENTRYPOINT ["/entrypoint.sh"]
+# tini is PID 1: it forwards SIGTERM/SIGINT to entrypoint.sh, which drains open
+# documents before stopping supervisord, and reaps orphaned children of the
+# bundled daemons and node services.
+ENTRYPOINT ["/usr/bin/tini", "--", "/entrypoint.sh"]
