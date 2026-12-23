@@ -1,15 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Euro-Office contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../own-file';
 import {
-  cleanUpStoredFiles,
   clickUserInUsersMenu,
   editorApi,
   openCoAuthorEditor,
   openStoredEditor,
-  uniqueFileName,
-  uploadStoredFile,
+  sampleFile,
   visibleCells,
 } from '../helpers';
 import { USERS_MENU_TEST_TIMEOUT } from '../../timeouts';
@@ -19,21 +17,18 @@ const XLSX = /\.xlsx/;
 // Remit: the users menu in the header of a co-edited spreadsheet. A click on a
 // co-author goes to the sheet of that co-author's selection, scrolls it into
 // view and shows the name label at it.
-//
-// The file is uploaded under a unique name, not created: the create-new route
-// can hand the same name to a parallel worker, and its editors would then
-// co-edit this spreadsheet too.
-
-const createdFiles: string[] = [];
 
 test.describe('Spreadsheet editor - users menu', { tag: ['@spreadsheet', '@regression'] }, () => {
-  test.afterAll(({ browser }) => cleanUpStoredFiles(browser, createdFiles));
-
-  test("a click on a co-author shows the co-author's selection", async ({ page, browser }) => {
+  test("a click on a co-author shows the co-author's selection", async ({
+    page,
+    browser,
+    ownFile,
+  }) => {
     // So that a loaded server reports the slow step instead of a generic test timeout.
     test.setTimeout(USERS_MENU_TEST_TIMEOUT);
-    const fileName = await uploadStoredFile(page, uniqueFileName('users-menu', 'xlsx'));
-    createdFiles.push(fileName);
+    const fileName = await ownFile.create('xlsx', {
+      content: await sampleFile(page, 'xlsx'),
+    });
 
     // John Smith (uid-1) here, Mark Pottato (uid-2) in a second browser context.
     const { editorPage: john, frame } = await openStoredEditor(page, fileName, XLSX, 'uid-1');

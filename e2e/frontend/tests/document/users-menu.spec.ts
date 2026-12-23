@@ -1,16 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Euro-Office contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../own-file';
 import {
-  cleanUpStoredFiles,
   clickUserInUsersMenu,
   editorApi,
   openUsersMenu,
   openCoAuthorEditor,
   openStoredEditor,
-  uniqueFileName,
-  uploadStoredFile,
+  sampleFile,
 } from '../helpers';
 import { USERS_MENU_JOIN_TEST_TIMEOUT, USERS_MENU_TEST_TIMEOUT } from '../../timeouts';
 
@@ -21,16 +19,17 @@ const DOCX = /\.docx/;
 // at the cursor, also for a co-author whose cursor did not move after the own
 // editor opened. The look of a co-author in the menu has its own test.
 
-const createdFiles: string[] = [];
-
 test.describe('Document editor - users menu', { tag: ['@document', '@regression'] }, () => {
-  test.afterAll(({ browser }) => cleanUpStoredFiles(browser, createdFiles));
-
-  test("a click on a co-author shows the co-author's cursor", async ({ page, browser }) => {
+  test("a click on a co-author shows the co-author's cursor", async ({
+    page,
+    browser,
+    ownFile,
+  }) => {
     // So that a loaded server reports the slow step instead of a generic test timeout.
     test.setTimeout(USERS_MENU_TEST_TIMEOUT);
-    const fileName = await uploadStoredFile(page, uniqueFileName('users-menu', 'docx'));
-    createdFiles.push(fileName);
+    const fileName = await ownFile.create('docx', {
+      content: await sampleFile(page, 'docx'),
+    });
 
     // John Smith (uid-1) here, Mark Pottato (uid-2) in a second browser context.
     const { editorPage: john, frame } = await openStoredEditor(page, fileName, DOCX, 'uid-1');
@@ -87,11 +86,12 @@ test.describe('Document editor - users menu', { tag: ['@document', '@regression'
     }
   });
 
-  test('a co-author in the users menu looks clickable', async ({ page, browser }) => {
+  test('a co-author in the users menu looks clickable', async ({ page, browser, ownFile }) => {
     // So that a loaded server reports the slow step instead of a generic test timeout.
     test.setTimeout(USERS_MENU_TEST_TIMEOUT);
-    const fileName = await uploadStoredFile(page, uniqueFileName('users-menu-style', 'docx'));
-    createdFiles.push(fileName);
+    const fileName = await ownFile.create('docx', {
+      content: await sampleFile(page, 'docx'),
+    });
 
     // John Smith (uid-1) here, Mark Pottato (uid-2) in a second browser context:
     // the menu lists a co-author only while that co-author has the document open.
@@ -138,11 +138,13 @@ test.describe('Document editor - users menu', { tag: ['@document', '@regression'
   test('a co-author who opens the document later sees where the others are', async ({
     page,
     browser,
+    ownFile,
   }) => {
     // So that a loaded server reports the slow step instead of a generic test timeout.
     test.setTimeout(USERS_MENU_JOIN_TEST_TIMEOUT);
-    const fileName = await uploadStoredFile(page, uniqueFileName('users-menu-join', 'docx'));
-    createdFiles.push(fileName);
+    const fileName = await ownFile.create('docx', {
+      content: await sampleFile(page, 'docx'),
+    });
 
     // Adds page breaks at the end until the cursor of the editor is on page `atLeast` or later,
     // one at a time: in co-editing a change waits for its lock, and the editor refuses the next

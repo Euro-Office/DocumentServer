@@ -9,6 +9,7 @@ import {
   openStoredEditor,
   testFileName,
   uploadBlankFile,
+  uploadFile,
   uploadFixtureFile,
 } from './helpers';
 
@@ -22,8 +23,11 @@ const URL_EXT: Record<FixtureExt, RegExp> = {
 };
 
 interface CreateOptions {
-  /** `blank` (default) is an empty document; `fixture` holds FIXTURE_TEXT. */
-  content?: 'blank' | 'fixture';
+  /**
+   * `blank` (default) is an empty document; `fixture` holds FIXTURE_TEXT; a
+   * Buffer is a document the test made itself.
+   */
+  content?: 'blank' | 'fixture' | Buffer;
   /** Tells apart several files of one test, e.g. `keep` and `remove`. */
   label?: string;
 }
@@ -74,8 +78,9 @@ export const test = base.extend<{ ownFile: OwnFile }, { generatedFiles: string[]
 
     const create: OwnFile['create'] = async (ext, { content = 'blank', label } = {}) => {
       const name = testFileName(testInfo.title, ext, label);
-      const stored =
-        content === 'fixture'
+      const stored = Buffer.isBuffer(content)
+        ? await uploadFile(page, ext, name, content)
+        : content === 'fixture'
           ? await uploadFixtureFile(page, ext, name)
           : await uploadBlankFile(page, ext, name);
       uploaded.push(stored);

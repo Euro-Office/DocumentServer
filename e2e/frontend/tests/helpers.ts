@@ -237,6 +237,33 @@ export async function uploadBlankFile(
   return postUpload(page, fileName, SAMPLE_MIME[ext], await template.body());
 }
 
+/**
+ * The sample document of the server under test: a document with content, for a
+ * test that needs more than a blank page.
+ */
+export async function sampleFile(page: Page, ext: FixtureExt): Promise<Buffer> {
+  const path = `/example/assets/document-templates/sample/sample.${ext}`;
+  const sample = await page.request.get(path);
+  expect(
+    sample.ok(),
+    `could not read the sample document at ${path}: HTTP ${sample.status()}`,
+  ).toBe(true);
+  return sample.body();
+}
+
+/**
+ * Upload the bytes of a document the test made itself, under a name of the
+ * caller's choosing, and return the name it was stored as.
+ */
+export async function uploadFile(
+  page: Page,
+  ext: FixtureExt,
+  fileName: string,
+  buffer: Buffer,
+): Promise<string> {
+  return postUpload(page, fileName, SAMPLE_MIME[ext], buffer);
+}
+
 /** POST a file to the upload endpoint. Returns the name the app stored it
  * under, which is what the file list is keyed by and need not be the one asked
  * for. */

@@ -1,17 +1,15 @@
 // SPDX-FileCopyrightText: 2026 Euro-Office contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../own-file';
 import {
-  cleanUpStoredFiles,
   clickUserInUsersMenu,
   editorApi,
   foreignCursorCount,
   openCoAuthorEditor,
   openStoredEditor,
+  sampleFile,
   selectedText,
-  uniqueFileName,
-  uploadStoredFile,
 } from '../helpers';
 import { USERS_MENU_TEST_TIMEOUT } from '../../timeouts';
 
@@ -20,21 +18,14 @@ const PPTX = /\.pptx/;
 // Remit: the users menu in the header of a co-edited presentation. A click on a
 // co-author goes to the slide with that co-author's text cursor. In the slide
 // master view there is no slide to go to, and the view does not change.
-//
-// The file is uploaded under a unique name, not created: the create-new route
-// can hand the same name to a parallel worker, and its editors would then
-// co-edit this presentation too.
-
-const createdFiles: string[] = [];
 
 test.describe('Presentation editor - users menu', { tag: ['@presentation', '@regression'] }, () => {
-  test.afterAll(({ browser }) => cleanUpStoredFiles(browser, createdFiles));
-
-  test("a click on a co-author shows the co-author's slide", async ({ page, browser }) => {
+  test("a click on a co-author shows the co-author's slide", async ({ page, browser, ownFile }) => {
     // So that a loaded server reports the slow step instead of a generic test timeout.
     test.setTimeout(USERS_MENU_TEST_TIMEOUT);
-    const fileName = await uploadStoredFile(page, uniqueFileName('users-menu', 'pptx'));
-    createdFiles.push(fileName);
+    const fileName = await ownFile.create('pptx', {
+      content: await sampleFile(page, 'pptx'),
+    });
 
     // John Smith (uid-1) here, Mark Pottato (uid-2) in a second browser context.
     const { editorPage: john, frame } = await openStoredEditor(page, fileName, PPTX, 'uid-1');

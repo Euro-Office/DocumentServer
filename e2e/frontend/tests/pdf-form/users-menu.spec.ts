@@ -1,17 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Euro-Office contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../own-file';
 import {
-  cleanUpStoredFiles,
   clickUserInUsersMenu,
   editorApi,
   makePlainPdf,
   openCoAuthorEditor,
   openStoredEditor,
   pdfAnnotCount,
-  uniqueFileName,
-  uploadStoredFile,
 } from '../helpers';
 import { USERS_MENU_TEST_TIMEOUT } from '../../timeouts';
 
@@ -22,20 +19,15 @@ const PDF = /\.pdf/;
 // label there. Only the path of a selected object is tested here, not the one
 // of a text cursor.
 
-const createdFiles: string[] = [];
-
 test.describe('PDF editor - users menu', { tag: ['@pdf', '@regression'] }, () => {
-  test.afterAll(({ browser }) => cleanUpStoredFiles(browser, createdFiles));
-
-  test('a click on a co-author shows what the co-author edits', async ({ page, browser }) => {
+  test('a click on a co-author shows what the co-author edits', async ({
+    page,
+    browser,
+    ownFile,
+  }) => {
     // So that a loaded server reports the slow step instead of a generic test timeout.
     test.setTimeout(USERS_MENU_TEST_TIMEOUT);
-    const fileName = await uploadStoredFile(
-      page,
-      uniqueFileName('users-menu', 'pdf'),
-      makePlainPdf(4),
-    );
-    createdFiles.push(fileName);
+    const fileName = await ownFile.create('pdf', { content: makePlainPdf(4) });
 
     // John Smith (uid-1) here, Mark Pottato (uid-2) in a second browser context.
     const { editorPage: john, frame } = await openStoredEditor(page, fileName, PDF, 'uid-1');
