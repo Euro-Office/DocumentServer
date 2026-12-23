@@ -160,6 +160,18 @@ The Docker image and dev Makefile handle ARM64 automatically:
 
 A multi-arch `:latest-dev` image (amd64 + arm64) is published to GHCR nightly, built from `main` with all submodules at their latest commit, so ARM64 users can `make pull` like everyone else — `make build` is only needed for offline work or to rebuild the image itself.
 
+#### Profiling core binaries
+
+The core binaries in the image are stripped. Nightly, tag and manually dispatched builds upload their symbols (function names, no line numbers) as the `dbgsym-<arch>` artifact, kept for 14 days. Take it from the run that built your image, e.g. the `chore/nightly-submodule-bump` run for `:nightly`:
+
+```sh
+gh run download <run-id> -R Euro-Office/DocumentServer -n dbgsym-amd64
+docker cp euro-office-documentserver-dbgsym_*.ddeb eo:/tmp/dbgsym.ddeb
+docker compose exec -T eo dpkg -i /tmp/dbgsym.ddeb
+```
+
+Install perf, gdb or heaptrack in the container with `apt-get`, they then resolve x2t frames. After `make core` the symbols no longer match. The `.rpm` is not stripped and needs no extra package.
+
 #### Error reporting (GlitchTip or Sentry)
 
 `docker compose --profile sentry up -d glitchtip glitchtip-db` starts a local [GlitchTip](https://glitchtip.com/) at http://localhost:8083. Register, create an organization and project, then put its DSN with the host replaced by `glitchtip:8000` into `develop/.env` as `EO_SENTRY_DSN=http://<key>@glitchtip:8000/<id>` and run `docker compose up -d eo`. The server reads it as `SENTRY_DSN` (stage 2 of #392); empty means disabled. For Sentry, set the DSN of a [sentry.io](https://sentry.io) Node.js project as `EO_SENTRY_DSN` instead and skip the profile; events then leave your machine.
@@ -260,10 +272,11 @@ Sentinel nodes and `REDIS_SERVER_TLS=true` for Cluster nodes.
 `REDIS_SENTINEL_NODES`, `REDIS_SENTINEL_GROUP_NAME`, `REDIS_SENTINEL_USER` and
 `REDIS_SENTINEL_PASS` (or their `REDIS_SENTINEL_USERNAME` and
 `REDIS_SENTINEL_PWD` aliases) select Sentinel; `REDIS_SENTINEL_TLS` alone does
-not. Without `REDIS_SENTINEL_NODES`, the orchestrated image uses
-`REDIS_SERVER_HOST:REDIS_SERVER_PORT` as the Sentinel address; an IPv6 host
-needs no brackets there. The standalone image bundles a plain Redis on
-`localhost`, so without `REDIS_SENTINEL_NODES` it:
+not. Without `REDIS_SENTINEL_NODES`, the orchestrated image keeps the Sentinel
+addresses configured in `local.json` or `NODE_CONFIG`. If neither supplies
+addresses, it uses `REDIS_SERVER_HOST:REDIS_SERVER_PORT` as the Sentinel
+address. An IPv6 host needs no brackets there. The standalone image bundles
+a plain Redis on `localhost`, so without `REDIS_SENTINEL_NODES` it:
 
 * applies these variables to a Sentinel configured in `local.json` or
   `NODE_CONFIG`, which keeps its own addresses;
@@ -863,14 +876,6 @@ THEME=euro-office make web-apps-dev CFLAGS="--skip-imagemin"
 ````
 > The make build commands clear the cache, this does not.
 > Therefore you must run `/usr/bin/documentserver-flush-cache.sh`
-
-### Maintenance
-
-#### Strip Section 7(b) trademark clause
-
-After upstream merges, the AGPL Section 7(b) trademark clause may be re-introduced. A GitHub Actions workflow automatically strips it. Run it from **Actions > Strip Section 7(b) trademark clause** and select which project to process (or "all").
-
-The commit message and PR body templates live in `scripts/strip-logo-clause-commit.txt` and `scripts/strip-logo-clause-pr-body.txt`.
 
 ### sdkjs
 

@@ -1,5 +1,10 @@
-import { test, expect } from '@playwright/test';
-import { openNewEditor, editorApi } from '../helpers';
+/*
+ * SPDX-License-Identifier: AGPL-3.0-only
+ * SPDX-FileCopyrightText: Euro-Office contributors
+ */
+
+import { test, expect } from '../own-file';
+import { editorApi } from '../helpers';
 
 const cellText = (editorPage: import('@playwright/test').Page) =>
   editorApi(editorPage, (api) => {
@@ -11,8 +16,8 @@ test.describe(
   'Spreadsheet editor - numbers and formulas',
   { tag: ['@spreadsheet', '@regression'] },
   () => {
-    test('enter numbers and a formula', async ({ page }) => {
-      const { editorPage, frame } = await openNewEditor(page, 'a.try-editor.cell', /\.xlsx/);
+    test('enter numbers and a formula', async ({ ownFile }) => {
+      const { editorPage, frame } = await ownFile.open('xlsx');
       const nameBox = frame.locator('#ce-cell-name');
       const select = async (cell: string) => {
         await nameBox.fill(cell);

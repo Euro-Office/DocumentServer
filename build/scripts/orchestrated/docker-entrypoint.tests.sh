@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-FileCopyrightText: Euro-Office contributors
+
 # Run from the repository root:
 #   bash build/scripts/orchestrated/docker-entrypoint.tests.sh
 # Requires Bash, jq, GNU timeout, and standard Linux utilities. Runs without
@@ -365,6 +368,46 @@ assert_config "$effective" '
     {name: "file-master", sentinelRootNodes: [{host: "file-sentinel", port: 26379}]}
 '
 
+sentinel_config='{"services":{"CoAuthoring":{"redis":{"optionsSentinel":{
+  "name":"file-master","sentinelRootNodes":[{"host":"a","port":26379},{"host":"b","port":26379}]}}}}}'
+config=$(ORCHESTRATED_TEST_LOCAL_JSON="$sentinel_config" run_config local_sentinel_password \
+  REDIS_SERVER_HOST=redis-master REDIS_SENTINEL_PASS=test-pass)
+assert_config "$(effective_config "$config")" '
+  .services.CoAuthoring.redis.optionsSentinel |
+  .sentinelRootNodes == [{host:"a",port:26379},{host:"b",port:26379}] and
+  .name == "file-master" and .sentinelClientOptions.password == "test-pass"
+'
+config=$(ORCHESTRATED_TEST_LOCAL_JSON="$sentinel_config" run_config local_sentinel_group \
+  REDIS_SERVER_HOST=redis-master REDIS_SENTINEL_GROUP_NAME=new-master)
+assert_config "$(effective_config "$config")" '
+  .services.CoAuthoring.redis.optionsSentinel |
+  .sentinelRootNodes == [{host:"a",port:26379},{host:"b",port:26379}] and .name == "new-master"
+'
+
+config=$(ORCHESTRATED_TEST_LOCAL_JSON="$sentinel_config" run_config node_config_sentinel_group \
+  NODE_CONFIG='{"services":{"CoAuthoring":{"redis":{"optionsSentinel":{"name":"new-master"}}}}}' \
+  REDIS_SERVER_HOST=redis-master REDIS_SENTINEL_PASS=test-pass)
+assert_config "$(effective_config "$config")" '
+  .services.CoAuthoring.redis.optionsSentinel |
+  .sentinelRootNodes == [{host:"a",port:26379},{host:"b",port:26379}] and
+  .name == "new-master" and .sentinelClientOptions.password == "test-pass"
+'
+config=$(ORCHESTRATED_TEST_LOCAL_JSON='{"services":{"CoAuthoring":{"redis":{"optionsSentinel":{"name":"file-master"}}}}}' \
+  run_config node_config_sentinel_nodes \
+  NODE_CONFIG='{"services":{"CoAuthoring":{"redis":{"optionsSentinel":{"sentinelRootNodes":[{"host":"a","port":26379}]}}}}}' \
+  REDIS_SENTINEL_PASS=test-pass)
+assert_config "$(effective_config "$config")" '
+  .services.CoAuthoring.redis.optionsSentinel |
+  .sentinelRootNodes == [{host:"a",port:26379}] and
+  .name == "file-master" and .sentinelClientOptions.password == "test-pass"
+'
+config=$(ORCHESTRATED_TEST_LOCAL_JSON="$sentinel_config" run_config local_sentinel_explicit_nodes \
+  sentinel_name=ignored REDIS_SENTINEL_NODES=override:26380)
+assert_config "$(effective_config "$config")" '
+  .services.CoAuthoring.redis.optionsSentinel |
+  .name == "mymaster" and .sentinelRootNodes == [{host:"override",port:26380}]
+'
+
 # An environment topology replaces the other one in local.json (null, not {}).
 config=$(ORCHESTRATED_TEST_LOCAL_JSON='{"services":{"CoAuthoring":{"redis":{"optionsSentinel":{
     "name":"file-master","sentinelRootNodes":[{"host":"file-sentinel","port":26379}]}}}}}' \
@@ -382,8 +425,8 @@ ORCHESTRATED_TEST_LOCAL_JSON='{"services":{"CoAuthoring":{"redis":{"optionsClust
 # it; the entrypoint warns without quoting it.
 config=$(ORCHESTRATED_TEST_LOCAL_JSON="{\"services\":{\"CoAuthoring\":{\"redis\":{\"options\":{\"password\":\"$diagnostic_password\"" \
   run_config local_invalid DB_PWD="$diagnostic_password")
-grep -Fq 'could not parse' "$TMP_DIR/local_invalid/output" || {
-  echo 'local_invalid: missing warning' >&2
+[[ $(grep -Fc 'could not parse' "$TMP_DIR/local_invalid/output") == 1 ]] || {
+  echo 'local_invalid: expected exactly one warning' >&2
   exit 1
 }
 assert_private_diagnostic local_invalid

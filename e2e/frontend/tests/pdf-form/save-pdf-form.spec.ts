@@ -1,5 +1,11 @@
-import { test, expect, Page } from '@playwright/test';
-import { openNewEditor, editorApi, downloadStoredFile, saveAndReopen } from '../helpers';
+/*
+ * SPDX-License-Identifier: AGPL-3.0-only
+ * SPDX-FileCopyrightText: Euro-Office contributors
+ */
+
+import type { Page } from '@playwright/test';
+import { test, expect } from '../own-file';
+import { editorApi, downloadStoredFile, saveAndReopen } from '../helpers';
 import { DOCUMENT_SAVED, EDITOR_CONTENT_READ } from '../../timeouts';
 
 const TEXT = 'Euro-Office e2e save test';
@@ -11,10 +17,10 @@ const documentText = (editorPage: Page) =>
     .catch((e: Error) => `error: ${e.message}`);
 
 test.describe('PDF form editor - add data and save', { tag: ['@pdf', '@regression'] }, () => {
-  test('typed text is saved and survives closing and reopening', async ({ page }) => {
+  test('typed text is saved and survives closing and reopening', async ({ page, ownFile }) => {
     test.setTimeout(270_000);
 
-    const { editorPage, frame } = await openNewEditor(page, 'a[href*="fileExt=pdf"]', /\.pdf/);
+    const { editorPage, frame } = await ownFile.open('pdf');
 
     // Storage holds the blank template until a save really reaches it.
     const blank = await downloadStoredFile(page, editorPage.url());

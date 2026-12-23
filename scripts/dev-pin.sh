@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-FileCopyrightText: Euro-Office contributors
+
 # Pin submodules on a dev/* branch to exact commits for the dev image pipeline.
 #
 #   scripts/dev-pin.sh [--push] <submodule>=<branch|tag|sha> [...]

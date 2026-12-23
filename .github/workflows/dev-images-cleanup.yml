@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-FileCopyrightText: Euro-Office contributors
+
 name: Dev images cleanup
 
 # When a dev/* branch is deleted, delete its images and build caches. A
@@ -21,8 +24,8 @@ env:
 jobs:
   cleanup:
     name: Delete images of the branch
-    if: ${{ github.event.ref_type == 'branch' && startsWith(github.event.ref, 'dev/') }}
-    runs-on: ubuntu-24.04
+    if: ${{ (github.event.ref_type == 'branch' && startsWith(github.event.ref, 'dev/')) && github.repository == 'Euro-Office/DocumentServer' }}
+    runs-on: ${{ github.event.repository.private && 'self-hosted' || 'ubuntu-24.04' }}
     permissions:
       contents: read    # checkout
       packages: write   # delete package versions

@@ -1,5 +1,10 @@
-import { test, expect } from '@playwright/test';
-import { openNewEditor, editorApi } from '../helpers';
+/*
+ * SPDX-License-Identifier: AGPL-3.0-only
+ * SPDX-FileCopyrightText: Euro-Office contributors
+ */
+
+import { test, expect } from '../own-file';
+import { editorApi } from '../helpers';
 
 const slideCount = (p: import('@playwright/test').Page) =>
   editorApi(p, (api) => api.getCountPages());
@@ -8,8 +13,8 @@ test.describe(
   'Presentation editor - building a deck',
   { tag: ['@presentation', '@regression'] },
   () => {
-    test('create a deck of 3 slides', async ({ page }) => {
-      const { editorPage, frame } = await openNewEditor(page, 'a.try-editor.slide', /\.pptx/);
+    test('create a deck of 3 slides', async ({ ownFile }) => {
+      const { editorPage, frame } = await ownFile.open('pptx');
 
       // A fresh presentation starts with a single slide.
       expect(await slideCount(editorPage)).toBe(1);

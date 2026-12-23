@@ -1,4 +1,9 @@
-import { test, expect } from '@playwright/test';
+/*
+ * SPDX-License-Identifier: AGPL-3.0-only
+ * SPDX-FileCopyrightText: Euro-Office contributors
+ */
+
+import { test, expect } from './own-file';
 import { EDITOR_IFRAME_ATTACH, EDITOR_LOAD } from '../timeouts';
 
 const EXAMPLE_PATH = '/example/';
@@ -17,7 +22,7 @@ test.describe('Example page - Create new', { tag: '@regression' }, () => {
 
   for (const editor of EDITOR_TYPES) {
     // eslint-disable-next-line playwright/valid-test-tags -- tag comes from the table above
-    test(`Create new ${editor.label}`, { tag: editor.tag }, async ({ page }) => {
+    test(`Create new ${editor.label}`, { tag: editor.tag }, async ({ page, ownFile }) => {
       // Register the new-tab handler BEFORE clicking so the event is not missed
       const newPagePromise = page.context().waitForEvent('page');
 
@@ -28,6 +33,9 @@ test.describe('Example page - Create new', { tag: '@regression' }, () => {
       // The page opens as about:blank then navigates to the editor URL.
       // Wait for the URL to match the editor route before asserting content.
       await editorPage.waitForURL(/\/example\/editor/);
+      // The app named this file; hand it over so it is deleted after the run,
+      // whatever the checks below find.
+      ownFile.track(editorPage);
       await editorPage.waitForLoadState('domcontentloaded');
 
       // 1. URL contains the correct file extension in the fileName param

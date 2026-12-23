@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Euro-Office contributors
+# Modified by Euro-Office contributors, see MODIFICATIONS.txt
+
 ARG POSTGRES_VERSION="15"
 ARG MYSQL_VERSION="latest"
 ARG MARIADB_VERSION="latest"
@@ -22,6 +25,7 @@ FROM fedora:43 AS ds-base
                     python3-pip \
                     findutils \
                     shadow-utils \
+                    util-linux \
                     procps-ng \
                     tar \
                     unzip \
@@ -30,6 +34,7 @@ FROM fedora:43 AS ds-base
                     libnsl \
                     nano \
                     gettext \
+                    util-linux \
                     nginx \
                     httpd-tools \
                     wget \
@@ -85,16 +90,11 @@ FROM ds-base AS ds-service
     #    fonts/ \
     #    /var/www/$COMPANY_NAME_LOW/documentserver/core-fonts/custom/
     #COPY --chown=ds:ds \
-    #    plugins/ \
-    #    /var/www/$COMPANY_NAME_LOW/documentserver/sdkjs-plugins/
-    #COPY --chown=ds:ds \
     #    dictionaries/ \
     #    /var/www/onlyoffice/documentserver/dictionaries/
     RUN documentserver-generate-allfonts.sh true && \
         #python3 /var/www/onlyoffice/documentserver/server/dictionaries/update.py && \
         documentserver-flush-cache.sh -h $DS_VERSION_HASH -r false
-    #    documentserver-pluginsmanager.sh -r false \
-    #    --update=\"/var/www/$COMPANY_NAME_LOW/documentserver/sdkjs-plugins/plugin-list-default.json\"
 
 # --------------------------------------------------------------------------------
 # This image contains ALL runtime components (DocService, Converter, Adminpanel and
@@ -112,14 +112,14 @@ FROM ds-base AS docs
         ADMINPANEL_HOST_PORT=localhost:9000 \
         EXAMPLE_HOST_PORT=localhost:3000 \
         NGINX_ACCESS_LOG=off \
-        NGINX_GZIP_PROXIED=off \
+        NGINX_GZIP_PROXIED=any \
         NGINX_CLIENT_MAX_BODY_SIZE=100m \
         NGINX_WORKER_CONNECTIONS=4096 \
         NGINX_WORKER_PROCESSES=1
     COPY --chown=ds:ds build/configs/orchestrated/nginx/nginx.conf /etc/nginx/nginx.conf
     COPY --chown=ds:ds --from=ds-service \
         /usr/bin/documentserver-generate-allfonts.sh \
-        #/usr/bin/documentserver-pluginsmanager.sh \
+        /usr/bin/documentserver-pluginsmanager.sh \
         /usr/local/bin/
     #COPY --from=ds-service \
     #    /var/www/$COMPANY_NAME_LOW/documentserver/server/dictionaries/update.py \
@@ -186,6 +186,7 @@ FROM ds-base AS docs
     COPY --from=ds-service \
         /var/www/$COMPANY_NAME_LOW/documentserver/LICENSE* \
         /var/www/$COMPANY_NAME_LOW/documentserver/NOTICE \
+        /var/www/$COMPANY_NAME_LOW/documentserver/MODIFICATIONS.txt \
         /var/www/$COMPANY_NAME_LOW/documentserver/3rd-Party.txt \
         /var/www/$COMPANY_NAME_LOW/documentserver/
     COPY --from=ds-service \
@@ -210,6 +211,7 @@ FROM ds-base AS docs
             -i /etc/nginx/conf.d/ds.conf && \
         sed '/access_log.*/d' -i /etc/nginx/includes/ds-common.conf && \
         sed '/error_log.*/d' -i /etc/nginx/includes/ds-common.conf && \
+        sed '/^\s*gzip_proxied\b/d' -i /etc/nginx/includes/ds-common.conf && \
         echo -e "\ngzip_proxied \$NGINX_GZIP_PROXIED;\n" >> /etc/nginx/includes/ds-common.conf && \
         sed 's/#*\s*\(gzip_static\).*/\1 on;/g' -i /etc/nginx/includes/ds-docservice.conf && \
         sed -i 's/etc\/nginx/tmp\/proxy_nginx/g' /etc/nginx/nginx.conf && \
@@ -224,6 +226,7 @@ FROM ds-base AS docs
             /var/www/$COMPANY_NAME_LOW/config \
             /var/lib/$COMPANY_NAME_LOW/documentserver/App_Data/docbuilder && \
         chown -R ds:ds /var/lib/$COMPANY_NAME_LOW/documentserver /var/www/$COMPANY_NAME_LOW/config && \
+        chown ds:ds /var/www/$COMPANY_NAME_LOW/documentserver/server/FileConverter/bin && \
         find \
             /var/www/$COMPANY_NAME_LOW/documentserver/fonts \
             -type f ! \
@@ -312,25 +315,33 @@ FROM node:22-alpine3.19 AS example
 
     ENTRYPOINT ["/var/www/euro-office/documentserver-example/docker-entrypoint.sh", "npm", "start"]
 
-FROM python:3.14-bookworm AS builder
-    RUN pip install redis psycopg2  PyMySQL pika python-qpid-proton func_timeout requests kubernetes flask
+FROM python:3.15-bookworm AS builder
+    RUN pip install --no-cache-dir --target /deps redis psycopg2  PyMySQL pika python-qpid-proton func_timeout requests kubernetes flask
 
 
-FROM python:3.14-slim-bookworm AS utils
+FROM python:3.15-slim-bookworm AS utils
     ARG TARGETARCH
     ARG DS_VERSION_HASH
     ENV DS_VERSION_HASH=$DS_VERSION_HASH
     COPY --from=ds-base /usr/local/bin/dumb-init /usr/local/bin/dumb-init
     COPY --from=ds-base /opt/oracle/instantclient_23_7 /oracle/instantclient
-    COPY --from=builder /usr/local/lib/python3.14/site-packages /usr/local/lib/python3.14/site-packages
-    RUN apt update && \
-        apt-get install -y curl wget gnupg2 lsb-release jq xxd procps libaio1 unzip && \
-        echo "deb http://apt.postgresql.org/pub/repos/apt/ $(lsb_release -cs)-pgdg main" > /etc/apt/sources.list.d/pgdg.list && \
-        wget --quiet -O - https://www.postgresql.org/media/keys/ACCC4CF8.asc | apt-key add - && \
-        curl -sSL https://packages.microsoft.com/keys/microsoft.asc | tee /etc/apt/trusted.gpg.d/microsoft.asc && \
-        echo "deb [arch=${TARGETARCH}] https://packages.microsoft.com/debian/$(lsb_release -rs)/prod $(lsb_release -cs) main" | tee /etc/apt/sources.list.d/mssql.list && \
-        apt-get update && \
-        ACCEPT_EULA=Y apt install -y postgresql-client-17 default-mysql-client mssql-tools18 unixodbc-dev && \
+    COPY --from=builder /deps /deps
+    ENV PYTHONPATH=/deps
+    # apt doesn't retry a 404 or a size mismatch, which a mirror server that
+    # lags behind the index gives for a while: try again on a fresh index
+    RUN for attempt in 1 2 3 4 5; do \
+            apt update && \
+            apt-get install -y curl wget gnupg2 lsb-release jq xxd procps libaio1 unzip && \
+            echo "deb http://apt.postgresql.org/pub/repos/apt/ $(lsb_release -cs)-pgdg main" > /etc/apt/sources.list.d/pgdg.list && \
+            wget --quiet -O - https://www.postgresql.org/media/keys/ACCC4CF8.asc | apt-key add - && \
+            curl -sSL https://packages.microsoft.com/keys/microsoft.asc | tee /etc/apt/trusted.gpg.d/microsoft.asc && \
+            echo "deb [arch=${TARGETARCH}] https://packages.microsoft.com/debian/$(lsb_release -rs)/prod $(lsb_release -cs) main" | tee /etc/apt/sources.list.d/mssql.list && \
+            apt-get update && \
+            ACCEPT_EULA=Y apt install -y postgresql-client-17 default-mysql-client mssql-tools18 unixodbc-dev && \
+            break; \
+            [ "$attempt" -lt 5 ] || exit 1; \
+            sleep 60; \
+        done && \
         curl -LO \
         https://dl.k8s.io/release/`curl \
         -L -s https://dl.k8s.io/release/stable.txt`/bin/linux/${TARGETARCH}/kubectl && \

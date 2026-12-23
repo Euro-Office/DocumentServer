@@ -1,5 +1,11 @@
-import { test, expect, Page } from '@playwright/test';
-import { openNewEditor, editorApi, downloadStoredFile, saveAndReopen } from '../helpers';
+/*
+ * SPDX-License-Identifier: AGPL-3.0-only
+ * SPDX-FileCopyrightText: Euro-Office contributors
+ */
+
+import type { Page } from '@playwright/test';
+import { test, expect } from '../own-file';
+import { editorApi, downloadStoredFile, saveAndReopen } from '../helpers';
 import { DOCUMENT_SAVED } from '../../timeouts';
 
 // What each cell holds as text.
@@ -17,7 +23,7 @@ const cellText = (editorPage: Page) =>
   }).catch((e: Error) => `error: ${e.message}`);
 
 test.describe('Spreadsheet - add data and save', { tag: ['@spreadsheet', '@regression'] }, () => {
-  test('entered cells are saved and survive closing and reopening', async ({ page }) => {
+  test('entered cells are saved and survive closing and reopening', async ({ page, ownFile }) => {
     // One editor open (75 s) plus the save round trip: storage poll 60 s and a
     // reopen at 75 s. See edit-document.spec.ts for how these are sized.
     test.setTimeout(270_000);
@@ -25,7 +31,7 @@ test.describe('Spreadsheet - add data and save', { tag: ['@spreadsheet', '@regre
     // 1. Open the example page, click "Spreadsheet" (it has no id, so it is
     //    found by its title) and wait until the new .xlsx editor has finished
     //    loading.
-    const { editorPage, frame } = await openNewEditor(page, 'a[href*="fileExt=xlsx"]', /\.xlsx/);
+    const { editorPage, frame } = await ownFile.open('xlsx');
 
     // Storage holds the blank template until a save really reaches it.
     const blank = await downloadStoredFile(page, editorPage.url());
