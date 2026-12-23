@@ -144,10 +144,17 @@ export async function openCoAuthorEditor(
 
 /**
  * A readable name for a test's own file, built from the test title:
- * `an-edit-survives-closing-and-reopening-the-document-1a2b3c4d.docx`. The
- * suffix keeps retries, repeated runs on a long-lived server and two tests with
- * the same title apart. `label` tells apart several files of one test.
+ * `an-edit-survives-closing-and-reopening-th-1a2b3c4d.docx`. The suffix keeps
+ * retries, repeated runs on a long-lived server and two tests with the same
+ * title apart. `label` tells apart several files of one test.
+ *
+ * The example app keeps only the first EXAMPLE_MAX_NAME characters of an
+ * uploaded name (its `maxNameLength`) and adds `[...]`. The title part is cut
+ * so that the suffix is within them: otherwise two runs of one test get the
+ * same file, and the second upload replaces the first while it is open.
  */
+const EXAMPLE_MAX_NAME = 50;
+const NAME_SUFFIX_LENGTH = 9; // '-' and 8 hex digits
 export const testFileName = (title: string, ext: string, label?: string) => {
   const slug = [title, label]
     .filter(Boolean)
@@ -155,7 +162,7 @@ export const testFileName = (title: string, ext: string, label?: string) => {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
-    .slice(0, 80)
+    .slice(0, EXAMPLE_MAX_NAME - NAME_SUFFIX_LENGTH)
     .replace(/-+$/, '');
   return `${slug || 'test'}-${randomUUID().slice(0, 8)}.${ext}`;
 };
