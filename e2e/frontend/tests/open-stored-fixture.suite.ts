@@ -43,6 +43,8 @@ export function describeOpeningStoredFixture(type: {
   rowClass: string;
   /** Area tag: @document, @spreadsheet, @presentation or @pdf. */
   tag: string;
+  /** Also tag this editor's test @smoke. */
+  smoke?: boolean;
   /** Matches the editor tab's URL. */
   urlExt: RegExp;
   /** Prove the app that actually loaded is the right one for this type. */
@@ -53,7 +55,7 @@ export function describeOpeningStoredFixture(type: {
   // Area tag first, then @regression, as the README's --grep examples assume.
   test.describe(
     `${type.label} - opening an existing file`,
-    { tag: [type.tag, '@regression'] },
+    { tag: [type.tag, ...(type.smoke ? ['@smoke'] : []), '@regression'] },
     () => {
       test(`open an uploaded ${type.noun} and read its content`, async ({ page, ownFile }) => {
         // Named after this test, so no parallel worker can be handed it, and
