@@ -29,6 +29,7 @@ FROM alpine AS bundle
     # --- Static content from build context (rarely changes) ---
     COPY dictionaries /build/documentserver/dictionaries
     COPY document-templates /build/documentserver/document-templates
+    COPY document-templates/new/en-US/ /build/documentserver/server/FileConverter/bin/empty/
     COPY core-fonts /build/documentserver/core-fonts
     # WOPI/discovery format list consumed by services.CoAuthoring.server.documentFormatsFile
     COPY document-formats/onlyoffice-docs-formats.json /build/documentserver/document-formats/onlyoffice-docs-formats.json
