@@ -51,6 +51,8 @@ apply() {
         [ -d "$from" ] || die "$op: no folder $from"
         [ -d "$to" ] || die "$op: no folder $to in the image"
         owner=$(stat -c %u:%g "$to")
+        # nginx gzip_static would serve the image's .gz instead of a new file.
+        (cd "$from" && find . -type f) | while IFS= read -r f; do rm -f "$to/$f.gz"; done
         cp -a "$from/." "$to/"
         chown -R "$owner" "$to"
         echo "overlaid folder $to ($owner)"
@@ -82,6 +84,7 @@ replace() {
   [ -f "$2" ] || die "no file $2 in the image"
   set -- "$1" "$2" "$(stat -c %u "$2")" "$(stat -c %g "$2")" "$(stat -c %a "$2")"
   install -o "$3" -g "$4" -m "$5" "$1" "$2"
+  rm -f "$2.gz"
   echo "overlaid $2 ($3:$4 $5)"
 }
 
