@@ -10,12 +10,15 @@ state="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/stable-build-state.sh"
 fail=0
 
 # run <days old> <status> <conclusion> <expired> <artifact name>...
+# STARTED=<days ago> is the last attempt of a re-run, UPLOADED the age of its artifacts
 run() {
   local days=$1 status=$2 conclusion=$3 expired=$4
   shift 4
-  jq -n --argjson days "$days" --argjson expired "$expired" --arg status "$status" --arg conclusion "$conclusion" \
-    '{status: $status, conclusion: $conclusion, created_at: (now - $days * 86400 | floor | todate),
-      artifacts: [$ARGS.positional[] | {name: ., expired: $expired}]}' --args "$@"
+  local started=${STARTED:-$days}
+  jq -n --argjson days "$days" --argjson started "$started" --argjson uploaded "${UPLOADED:-$started}" --argjson expired "$expired" --arg status "$status" --arg conclusion "$conclusion" \
+    'def ago($d): now - $d * 86400 | floor | todate;
+    {status: $status, conclusion: $conclusion, created_at: ago($days), run_started_at: ago($started),
+      artifacts: [$ARGS.positional[] | {name: ., expired: $expired, expires_at: ago($uploaded - 7)}]}' --args "$@"
 }
 
 expect() {
@@ -36,6 +39,10 @@ expect build "an old run, its artifacts gone from the list" "$(run 8 completed f
 expect failed "the build failed" "$(run 1 completed failure false)"
 expect failed "one arch failed" "$(run 1 completed failure false packages-amd64)"
 expect build "cancelled" "$(run 1 completed cancelled false)"
+expect failed "a failed re-run of an old run" "$(STARTED=5 run 9 completed failure false)"
+expect skip "a re-run that made packages" "$(STARTED=1 run 9 completed success false "${both[@]}")"
+expect skip "a re-run of the tests only" "$(STARTED=1 UPLOADED=3 run 3 completed success false "${both[@]}")"
+expect build "a new re-run holding only old packages" "$(STARTED=0 UPLOADED=6.5 run 7 completed success false "${both[@]}")"
 expect failed "the newest run counts" "$(run 9 completed success true "${both[@]}")" "$(run 1 completed failure false)"
 
 [[ $fail == 0 ]] && echo "stable-build-state tests passed"
