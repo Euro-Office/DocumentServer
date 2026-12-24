@@ -143,6 +143,10 @@ GENERATE_FONTS="${GENERATE_FONTS:-true}"
 MAX_FILE_SIZE="${MAX_FILE_SIZE:-104857600}"
 
 NGINX_WORKER_PROCESSES="${NGINX_WORKER_PROCESSES:-1}"
+# Each open editor holds a websocket that nginx proxies (2 connections), so the
+# Debian default of 768 caps a server at ~380 open documents. Same default as
+# the orchestrated proxy image.
+NGINX_WORKER_CONNECTIONS="${NGINX_WORKER_CONNECTIONS:-4096}"
 NGINX_ACCESS_LOG="${NGINX_ACCESS_LOG:-false}"
 NGINX_CLIENT_MAX_BODY_SIZE="${NGINX_CLIENT_MAX_BODY_SIZE:-100m}"
 SSL_VERIFY_CLIENT="${SSL_VERIFY_CLIENT:-off}"
@@ -461,9 +465,28 @@ fi
 # --------------------------------------------------------------------
 if [ -f "$NGINX_CONFIG_PATH" ]; then
   sed -i "s/^worker_processes.*/worker_processes ${NGINX_WORKER_PROCESSES};/" "$NGINX_CONFIG_PATH"
-  if [ -n "${NGINX_WORKER_CONNECTIONS:-}" ]; then
-    sed -i "s/worker_connections[[:space:]]\+[0-9]\+;/worker_connections ${NGINX_WORKER_CONNECTIONS};/" "$NGINX_CONFIG_PATH"
-  fi
+  # The container's soft fd limit is 1024; raise it for the workers, but never
+  # above the hard limit (nginx cannot, for example with --ulimit nofile=1024:1024).
+  NGINX_NOFILE=$((NGINX_WORKER_CONNECTIONS * 4))
+  NOFILE_HARD="$(ulimit -Hn 2>/dev/null || true)"
+  case "$NOFILE_HARD" in
+    ''|*[!0-9]*) ;;
+    *)
+      if [ "$NOFILE_HARD" -lt "$NGINX_NOFILE" ]; then
+        NGINX_NOFILE="$NOFILE_HARD"
+        # one fd per connection, and a few for listeners and logs
+        NGINX_MAX_CONNECTIONS=$((NOFILE_HARD - 64))
+        [ "$NGINX_MAX_CONNECTIONS" -ge 64 ] || NGINX_MAX_CONNECTIONS=64
+        if [ "$NGINX_WORKER_CONNECTIONS" -gt "$NGINX_MAX_CONNECTIONS" ]; then
+          echo "WARNING: the container allows at most ${NOFILE_HARD} open files, so nginx worker_connections is ${NGINX_MAX_CONNECTIONS} instead of ${NGINX_WORKER_CONNECTIONS}. Raise the hard nofile limit (--ulimit nofile) to allow more."
+          NGINX_WORKER_CONNECTIONS="$NGINX_MAX_CONNECTIONS"
+        fi
+      fi
+      ;;
+  esac
+  sed -i "s/worker_connections[[:space:]]\+[0-9]\+;/worker_connections ${NGINX_WORKER_CONNECTIONS};/" "$NGINX_CONFIG_PATH"
+  sed -i "/^worker_rlimit_nofile/d" "$NGINX_CONFIG_PATH"
+  sed -i "/^worker_processes/a worker_rlimit_nofile ${NGINX_NOFILE};" "$NGINX_CONFIG_PATH"
   if [ "$NGINX_ACCESS_LOG" = "true" ]; then
     mkdir -p "$EO_LOG"
     touch "${EO_LOG}/nginx.access.log"
