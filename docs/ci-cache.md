@@ -20,7 +20,7 @@ architecture.
 
 - `<ref>` is the branch, PR or tag name with `/` and `+` replaced by `-`, for
   example `main`, `458-merge` or `v9.3.6-rc.1`.
-- `<brand prefix>` is empty for euro-office and `nextcloud-office-` for that brand.
+- `<brand prefix>` is empty for euro-office and `nextcloud-office-` for that brand. The brand-neutral targets `core`, `core-wasm`, `sdkjs` and `web-apps` never carry it, both brands share their tags.
 - `<slug>` is the dev branch name as built by `.github/scripts/dev-images.sh slug`.
 - `<arch>` is `amd64` or `arm64`.
 
