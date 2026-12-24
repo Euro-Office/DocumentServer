@@ -55,14 +55,7 @@ jobs:
             exit 0
           fi
           read -r branch sha <<<"$target"
-          # a person's manual run may use other submodule branches: only this workflow's runs count
-          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=$branch&head_sha=$sha&event=workflow_dispatch&per_page=20" \
-            --jq '.workflow_runs[] | select(.actor.login == "github-actions[bot]") | {id, status, conclusion, created_at}')
-          state=$(while read -r run; do
-              [[ -n "$run" ]] || continue
-              gh api "repos/$GITHUB_REPOSITORY/actions/runs/$(jq .id <<<"$run")/artifacts?per_page=100" |
-                jq --argjson run "$run" '$run + {artifacts}'
-            done <<<"$runs" | jq -s . | .github/scripts/stable-build-state.sh)
+          state=$(.github/scripts/stable-build-runs.sh "$branch" "$sha" | .github/scripts/stable-build-state.sh)
           case $state in
             skip)
               echo "::notice::$branch at $sha is built already or still building."
