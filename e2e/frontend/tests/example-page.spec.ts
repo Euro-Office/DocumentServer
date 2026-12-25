@@ -5,14 +5,9 @@
 
 import { test, expect } from '@playwright/test';
 import { EDITOR_IFRAME_ATTACH, EDITOR_LOAD } from '../timeouts';
+import { EDITOR_TYPES } from './helpers';
 
 const EXAMPLE_PATH = '/example/';
-
-const EDITOR_TYPES = [
-  { label: 'Document', selector: 'a.try-editor.word', fileExt: 'docx', tag: '@document' },
-  { label: 'Spreadsheet', selector: 'a.try-editor.cell', fileExt: 'xlsx', tag: '@spreadsheet' },
-  { label: 'Presentation', selector: 'a.try-editor.slide', fileExt: 'pptx', tag: '@presentation' },
-] as const;
 
 test.describe('Example page - Create new', { tag: '@regression' }, () => {
   test.beforeEach(async ({ page }) => {
@@ -21,7 +16,7 @@ test.describe('Example page - Create new', { tag: '@regression' }, () => {
   });
 
   for (const editor of EDITOR_TYPES) {
-    // eslint-disable-next-line playwright/valid-test-tags -- tag comes from the table above
+    // eslint-disable-next-line playwright/valid-test-tags -- tag comes from the EDITOR_TYPES table in helpers
     test(`Create new ${editor.label}`, { tag: editor.tag }, async ({ page }) => {
       // Register the new-tab handler BEFORE clicking so the event is not missed
       const newPagePromise = page.context().waitForEvent('page');

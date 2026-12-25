@@ -13,6 +13,13 @@ export default tseslint.config(
   {
     files: ['frontend/**/*.ts'],
     ...playwright.configs['flat/recommended'],
+    rules: {
+      ...playwright.configs['flat/recommended'].rules,
+      // Assertion helpers (expectUndoEnabled, expectZenModeOn, ...) hide the
+      // expect() call from the rule; accept the expect* naming convention.
+      // assertFunctionNames matches exactly, so this needs a pattern.
+      'playwright/expect-expect': ['warn', { assertFunctionPatterns: ['^expect'] }],
+    },
   },
   prettier,
 );

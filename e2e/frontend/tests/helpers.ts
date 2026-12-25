@@ -23,10 +23,11 @@ const EDITOR_IFRAME = 'iframe[name="frameEditor"]';
  * document inside the iframe has finished loading, then focus the editing
  * surface. Returns a frameLocator scoped to the editor iframe.
  */
-async function waitForEditorReady(editorPage: Page, urlExt: RegExp) {
+async function waitForEditorReady(editorPage: Page, urlExt: RegExp | string) {
   await editorPage.waitForURL(/\/example\/editor/);
   await editorPage.waitForLoadState('domcontentloaded');
-  await expect(editorPage).toHaveURL(urlExt);
+  const urlPattern = typeof urlExt === 'string' ? new RegExp(`\\.${urlExt}`) : urlExt;
+  await expect(editorPage).toHaveURL(urlPattern);
 
   const editorIframe = editorPage.locator(EDITOR_IFRAME);
   await expect(editorIframe).toBeAttached({ timeout: EDITOR_IFRAME_ATTACH });
@@ -43,7 +44,7 @@ async function waitForEditorReady(editorPage: Page, urlExt: RegExp) {
  * wait until that editor is ready. Returns the editor tab and a frameLocator
  * scoped to the editor iframe.
  */
-async function openEditorFromLink(page: Page, selector: string, urlExt: RegExp) {
+async function openEditorFromLink(page: Page, selector: string, urlExt: RegExp | string) {
   await expect(page).toHaveTitle(/ONLYOFFICE|euro-office/i);
 
   const newPagePromise = page.context().waitForEvent('page');
@@ -57,9 +58,11 @@ async function openEditorFromLink(page: Page, selector: string, urlExt: RegExp) 
 /**
  * Open the example page, create a new document of the requested type, and wait
  * until the editor iframe has finished loading. Returns the editor tab (a new
- * page) and a frameLocator scoped to the editor iframe.
+ * page) and a frameLocator scoped to the editor iframe. urlExt is the expected
+ * file extension of the editor route: a RegExp, or a plain string such as
+ * 'docx'.
  */
-export async function openNewEditor(page: Page, selector: string, urlExt: RegExp) {
+export async function openNewEditor(page: Page, selector: string, urlExt: RegExp | string) {
   await page.goto('/example/');
   return openEditorFromLink(page, selector, urlExt);
 }
@@ -107,6 +110,47 @@ export async function createStoredFile(
  * nor a restyled theme can move it.
  */
 export const newFileLink = (ext: string) => `a[href*="fileExt=${ext}"]`;
+
+/**
+ * The editor types the example page can create, with the selector of their
+ * create link, the file extension of their editor route, and the area tag a
+ * test exercising them carries. Shared with example-page.spec.ts, which
+ * imports this table instead of defining its own.
+ */
+export const EDITOR_TYPES = [
+  { label: 'Document', selector: 'a.try-editor.word', fileExt: 'docx', tag: '@document' },
+  { label: 'Spreadsheet', selector: 'a.try-editor.cell', fileExt: 'xlsx', tag: '@spreadsheet' },
+  { label: 'Presentation', selector: 'a.try-editor.slide', fileExt: 'pptx', tag: '@presentation' },
+] as const;
+
+export type EditorLabel = (typeof EDITOR_TYPES)[number]['label'];
+
+/** Look up an editor type by its label, e.g. editorFor('Document'). */
+export function editorFor(label: EditorLabel) {
+  const editor = EDITOR_TYPES.find((e) => e.label === label);
+  if (!editor) throw new Error(`Unknown editor label: ${label}`);
+  return editor;
+}
+
+/**
+ * Switch the ribbon to the given tab (its `data-tab` value, e.g. 'home',
+ * 'ins', 'view') and wait until it became the active one.
+ */
+export async function openRibbonTab(frame: FrameLocator, tab: string): Promise<void> {
+  await frame.locator(`a[data-tab="${tab}"]`).click();
+  await expect(frame.locator(`li.ribtab:has(a[data-tab="${tab}"])`)).toHaveClass(/active/);
+}
+
+/**
+ * Open the Ctrl+F search bar from the keyboard and wait until it is visible.
+ * Returns the bar locator for further assertions (e.g. that Esc closes it).
+ */
+export async function openSearchBar(editorPage: Page, frame: FrameLocator): Promise<Locator> {
+  await editorPage.keyboard.press('Control+f');
+  const searchBar = frame.locator('.asc-window.search-bar');
+  await expect(searchBar).toBeVisible();
+  return searchBar;
+}
 
 /**
  * A short readable name for a test's own document, e.g. `final-save-early-1a2b3c4d.docx`.
@@ -354,6 +398,43 @@ export async function cleanUpStoredFiles(browser: Browser, fileNames: string[]):
   }
 }
 
+/** The editor iframe's content frame, located from the editor tab. */
+async function editorFrame(editorPage: Page) {
+  const handle = await editorPage.locator(EDITOR_IFRAME).elementHandle();
+  if (!handle) throw new Error('editor iframe not found');
+  const frame = await handle.contentFrame();
+  if (!frame) throw new Error('editor iframe has no content frame');
+  return frame;
+}
+
+/**
+ * Evaluate a function inside the editor iframe and return its result. Unlike
+ * `editorApi` this does not require the automation API, so it can query the raw
+ * DOM and application globals. The function is serialized, so it must be
+ * self-contained (no closures over test scope).
+ */
+export async function editorFrameEvaluateFn<T>(editorPage: Page, fn: () => T): Promise<T> {
+  return (await editorFrame(editorPage)).evaluate(fn);
+}
+
+/**
+ * Whether the editor runs on macOS, so tests can press the right keyboard
+ * shortcut.
+ */
+export function isMacUserAgent(editorPage: Page): Promise<boolean> {
+  return editorFrameEvaluateFn(editorPage, () => /macintosh|mac os x/i.test(navigator.userAgent));
+}
+
+/** The File menu shortcut on macOS and on other platforms. */
+export function fileMenuShortcut(isMac: boolean) {
+  return isMac ? 'Control+Alt+f' : 'Alt+f';
+}
+
+/** The hyperlink dialog shortcut on macOS and on other platforms. */
+export function hyperlinkShortcut(isMac: boolean) {
+  return isMac ? 'Meta+k' : 'Control+k';
+}
+
 /**
  * Evaluate a function against the editor's automation API (window.Asc.editor)
  * inside the editor iframe. The function is serialized, so it must be
@@ -361,12 +442,7 @@ export async function cleanUpStoredFiles(browser: Browser, fileNames: string[]):
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function editorApi<T>(editorPage: Page, fn: (api: any) => T): Promise<T> {
-  const handle = await editorPage.locator(EDITOR_IFRAME).elementHandle();
-  if (!handle) throw new Error('editor iframe not found');
-  const frame = await handle.contentFrame();
-  if (!frame) throw new Error('editor iframe has no content frame');
-
-  return frame.evaluate((body) => {
+  return (await editorFrame(editorPage)).evaluate((body) => {
     const w = window as unknown as { Asc?: { editor?: unknown } };
     const api = w.Asc?.editor;
     if (!api) throw new Error('window.Asc.editor not available');
@@ -490,6 +566,33 @@ export async function reopenEditor(page: Page, editorUrl: string) {
 /** The undo toolbar button, present in every desktop editor. */
 export const undoButton = (frame: ReturnType<Page['frameLocator']>) =>
   frame.locator('#slot-btn-undo button').first();
+
+/** Matches the `disabled` class on the undo button among its other classes. */
+const UNDO_DISABLED_CLASS_RE = /(^|\s)disabled(\s|$)/;
+
+/**
+ * Assert that the undo toolbar button is enabled — the document has an edit
+ * to undo. Web-first assertion: retries until the editor has registered the
+ * edit, instead of reading the class once and racing the update.
+ */
+export function expectUndoEnabled(frame: FrameLocator) {
+  return expect(undoButton(frame)).not.toHaveClass(UNDO_DISABLED_CLASS_RE);
+}
+
+/**
+ * Assert that the undo toolbar button is disabled — no edit to undo yet.
+ * Retries until the editor has applied the disabled state.
+ */
+export function expectUndoDisabled(frame: FrameLocator) {
+  return expect(undoButton(frame)).toHaveClass(UNDO_DISABLED_CLASS_RE);
+}
+
+/** Type text, commit the edit with Enter, and assert it registered as undoable. */
+export async function typeAndCommitEdit(editorPage: Page, frame: FrameLocator, text: string) {
+  await editorPage.keyboard.type(text);
+  await editorPage.keyboard.press('Enter');
+  await expectUndoEnabled(frame);
+}
 
 /**
  * Read the whole text of the open document: Select All, ask the automation API
