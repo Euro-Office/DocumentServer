@@ -158,4 +158,7 @@ RUN mkdir -p /home/ds && chown ds:ds /home/ds
 
 RUN /usr/bin/documentserver-flush-cache.sh -r false
 
-ENTRYPOINT ["/entrypoint.sh"]
+# tini is PID 1: it forwards SIGTERM/SIGINT to entrypoint.sh, which drains open
+# documents before stopping supervisord, and reaps orphaned children of the
+# bundled daemons and node services.
+ENTRYPOINT ["/usr/bin/tini", "--", "/entrypoint.sh"]

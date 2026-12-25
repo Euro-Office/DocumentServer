@@ -16,13 +16,24 @@ printf 'service %s\n' "$*" >>"$ENTRYPOINT_CALLS"
 EOF
 cat >"$stub_dir/handoff" <<'EOF'
 #!/bin/sh
-printf 'handoff %s\n' "$*" >>"$ENTRYPOINT_CALLS"
+printf 'handoff -- /usr/bin/supervisord\n' >>"$ENTRYPOINT_CALLS"
+if [ -n "${ENTRYPOINT_SUPERVISORD_SLEEP:-}" ]; then
+  trap 'printf "supervisord TERM\n" >>"$ENTRYPOINT_CALLS"; exit 0' TERM INT
+  while :; do sleep 0.1; done
+fi
+EOF
+cat >"$stub_dir/documentserver-prepare4shutdown.sh" <<'EOF'
+#!/bin/sh
+printf 'prepare4shutdown\n' >>"$ENTRYPOINT_CALLS"
+if [ -n "${ENTRYPOINT_PREPARE_SLEEP:-}" ]; then
+  sleep "$ENTRYPOINT_PREPARE_SLEEP"
+fi
 EOF
 # The installed helper edits the image's application configuration. This test
 # only needs the entrypoint's own configuration generation and service choices.
 printf '#!/bin/sh\nexit 0\n' >"$stub_dir/documentserver-update-securelink.sh"
 chmod +x "$stub_dir/"*
-ln -sf "$stub_dir/handoff" /usr/bin/tini
+ln -sf "$stub_dir/handoff" /usr/bin/supervisord
 export PATH="$stub_dir:$PATH"
 
 exec bash "$(dirname "$0")/entrypoint.tests.sh" --container-services

@@ -42,7 +42,7 @@ normalize_bool JWT_IN_BODY \
   WOPI_ENABLED PLUGINS_ENABLED PLUGINS_UPDATE_ON_START METRICS_ENABLED GENERATE_FONTS \
   NGINX_ACCESS_LOG ONLYOFFICE_HTTPS_HSTS_ENABLED \
   USE_UNAUTHORIZED_STORAGE ALLOW_PRIVATE_IP_ADDRESS ALLOW_META_IP_ADDRESS \
-  ADMINPANEL_ENABLED EXAMPLE_ENABLED
+  ADMINPANEL_ENABLED EXAMPLE_ENABLED AUTO_ASSEMBLY_ENABLED
 
 # --------------------------------------------------------------------
 # Defaults (aligned with upstream run-document-server.sh)
@@ -155,6 +155,10 @@ ALLOW_META_IP_ADDRESS="${ALLOW_META_IP_ADDRESS:-false}"
 ALLOW_LOCAL_NETWORK_ACCESS_IFRAMES="${ALLOW_LOCAL_NETWORK_ACCESS_IFRAMES:-false}"
 ADMINPANEL_ENABLED="${ADMINPANEL_ENABLED:-false}"
 EXAMPLE_ENABLED="${EXAMPLE_ENABLED:-false}"
+
+# Optional periodic assembly of open documents (server default: disabled).
+# Only written to the config when set, so the server's own default stays intact.
+AUTO_ASSEMBLY_INTERVAL="${AUTO_ASSEMBLY_INTERVAL:-}"
 
 # --------------------------------------------------------------------
 # Validate DB type (standalone image only supports postgres)
@@ -296,6 +300,8 @@ jq_filter='$ENV.EO_JQ_JWT_SECRET as $jwtSecret
   | $ENV.EO_JQ_AMQP_URI as $amqpUri
   | $ENV.EO_JQ_WOPI_PRIV as $wopiPriv
   | $ENV.EO_JQ_SECURE_LINK_SECRET as $secureLinkSecret
+  | $ENV.EO_JQ_AUTO_ASSEMBLY_ENABLED as $autoAssemblyEnabled
+  | $ENV.EO_JQ_AUTO_ASSEMBLY_INTERVAL as $autoAssemblyInterval
   | .'
 
 jq_set() { jq_filter="$jq_filter | $*"; }
@@ -359,6 +365,12 @@ jq_set '.storage = { "fs": { "secretString": $secureLinkSecret } }'
 [ "$ALLOW_LOCAL_NETWORK_ACCESS_IFRAMES" = "true" ] && \
   jq_set '.security.allowLocalNetworkAccessIframes = true'
 
+# Periodic assembly of open documents. Unset leaves the server default alone.
+[ -n "$AUTO_ASSEMBLY_ENABLED" ] && \
+  jq_set '.services.CoAuthoring.autoAssembly.enable = ($autoAssemblyEnabled == "true")'
+[ -n "$AUTO_ASSEMBLY_INTERVAL" ] && \
+  jq_set '.services.CoAuthoring.autoAssembly.interval = $autoAssemblyInterval'
+
 # Upload size limit
 jq_set '.services.CoAuthoring.server.limits_tempfile_upload = ($maxFileSize | tonumber? // $maxFileSize)'
 
@@ -407,6 +419,8 @@ EO_JQ_DB_PASS="${DB_PWD:-}" \
 EO_JQ_AMQP_URI="$AMQP_URI_VALUE" \
 EO_JQ_WOPI_PRIV="$WOPI_PRIVATE_KEY_DATA" \
 EO_JQ_SECURE_LINK_SECRET="$SECURE_LINK_SECRET" \
+EO_JQ_AUTO_ASSEMBLY_ENABLED="$AUTO_ASSEMBLY_ENABLED" \
+EO_JQ_AUTO_ASSEMBLY_INTERVAL="$AUTO_ASSEMBLY_INTERVAL" \
 jq \
   --arg jwtEnabled       "$JWT_ENABLED" \
   --arg jwtEnabledInbox  "$JWT_ENABLED_INBOX" \
@@ -788,9 +802,74 @@ fi
 # --------------------------------------------------------------------
 [ -n "$JWT_MESSAGE" ] && echo "$JWT_MESSAGE"
 
-# Hand off to supervisord under tini. tini becomes PID 1 and acts as the init
-# zombie-reaper: it silently reaps orphaned children of the bundled daemons
-# (postgres, redis, nginx, rabbitmq) and of the node services. Without it,
-# supervisord would run as PID 1 and log every reaped orphan as a noisy
-# "reaped unknown pid" INFO message.
-exec /usr/bin/tini -- /usr/bin/supervisord
+# --------------------------------------------------------------------
+# Graceful shutdown.
+#
+# Docker sends SIGTERM to PID 1 (tini), which forwards it to this script.
+# While supervisord is still running, ask docservice to drain every open
+# document (the /internal/cluster/inactive call made by the legacy image's
+# documentserver-prepare4shutdown.sh). Only then stop supervisord and the
+# bundled services started directly by this script. The server waits at least
+# 30 s and up to the conversion timeout for pending saves, so the container's
+# stop timeout has to cover it (for example `docker stop -t 120` or
+# `stop_grace_period`); with the default 10 s Docker kills the container
+# before the drain finishes.
+# --------------------------------------------------------------------
+SHUTDOWN_REQUESTED=0
+SUPERVISOR_PID=""
+
+on_shutdown_signal() {
+  SHUTDOWN_REQUESTED=1
+}
+
+drain_open_documents() {
+  if command -v documentserver-prepare4shutdown.sh >/dev/null 2>&1; then
+    echo "Stopping: preparing the document server for shutdown..."
+    if ! documentserver-prepare4shutdown.sh; then
+      echo "WARNING: documentserver-prepare4shutdown.sh failed; stopping anyway." >&2
+    fi
+  fi
+}
+
+stop_supervisord() {
+  if [ -n "$SUPERVISOR_PID" ] && kill -0 "$SUPERVISOR_PID" 2>/dev/null; then
+    kill -TERM "$SUPERVISOR_PID" 2>/dev/null || true
+    wait "$SUPERVISOR_PID" 2>/dev/null || true
+  fi
+}
+
+stop_bundled_services() {
+  # These are started directly, not through supervisord; give them a chance to
+  # close their data files instead of being killed when PID 1 exits.
+  if [ "$DB_HOST" = "localhost" ]; then
+    service postgresql stop >/dev/null 2>&1 || true
+  fi
+  if [ "$REDIS_SERVER_HOST" = "localhost" ] && [ "$REDIS_TOPOLOGY_CONFIGURED" != true ]; then
+    service redis-server stop >/dev/null 2>&1 || true
+  fi
+  service nginx stop >/dev/null 2>&1 || true
+}
+
+trap 'on_shutdown_signal' TERM INT
+
+# Hand off to supervisord under tini (tini is PID 1 in the image and reaps
+# orphaned children of the bundled daemons). Keep this shell around as the
+# signal handler for the drain: run supervisord in the background and wait for
+# it, instead of exec'ing it.
+/usr/bin/supervisord &
+SUPERVISOR_PID=$!
+
+status=0
+while :; do
+  # A signal may arrive before wait starts; handle it on the next check too.
+  [ "$SHUTDOWN_REQUESTED" = 1 ] && break
+  wait "$SUPERVISOR_PID" || status=$?
+  [ "$SHUTDOWN_REQUESTED" = 1 ] && break
+  # supervisord exited on its own (not a container stop).
+  exit "$status"
+done
+
+drain_open_documents
+stop_supervisord
+stop_bundled_services
+exit 0
