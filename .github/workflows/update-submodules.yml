@@ -15,7 +15,8 @@ on:
 
 jobs:
   update-submodules:
-    if: ${{ github.repository == 'Euro-Office/DocumentServer' }}
+    # Callers of workflow_call see their own repository here: list each public repo that runs the bump
+    if: ${{ contains(fromJSON('["Euro-Office/DocumentServer", "Euro-Office/DesktopEditors", "Euro-Office/MobileEditors"]'), github.repository) }}
     runs-on: ${{ github.event.repository.private && 'self-hosted' || 'ubuntu-latest' }}
     permissions:
       contents: write
