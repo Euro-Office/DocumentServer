@@ -139,7 +139,7 @@ RUN --mount=type=bind,from=packages,target=/mnt/packages \
 COPY build/configs/standalone/supervisor/ /etc/supervisor/conf.d/
 COPY --chmod=755 build/scripts/standalone/entrypoint.sh /entrypoint.sh
 COPY --chmod=755 build/scripts/redis-topology.sh /usr/local/lib/euro-office/redis-topology.sh
-COPY build/scripts/lib/bool.sh build/scripts/lib/log-dirs.sh /usr/local/lib/euro-office/
+COPY build/scripts/lib/bool.sh build/scripts/lib/log-dirs.sh build/scripts/lib/fonts-fingerprint.sh /usr/local/lib/euro-office/
 
 # Give the 'ds' service user a writable HOME. supervisord runs as root and does
 # not reset HOME when dropping to user=ds, so without this the node services
@@ -156,6 +156,28 @@ RUN mkdir -p /home/ds && chown ds:ds /home/ds
 #RUN mkdir -p /var/lib/${COMPANY_NAME_LOW} #&& \
 #    chown -R ds:ds /var/www/${COMPANY_NAME_LOW} /var/lib/${COMPANY_NAME_LOW} /var/log/${COMPANY_NAME_LOW}
 
-RUN /usr/bin/documentserver-flush-cache.sh -r false
+# Generate AllFonts.js, font thumbnails, presentation themes and the x2t JS
+# cache at build time (as the cluster image does) instead of on every
+# container start, and pin the static cache tag to this build.
+#
+# Before, entrypoint.sh regenerated all of this on every start, which took
+# ~27 s (24 s of it allthemesgen), and documentserver-generate-allfonts.sh then
+# rotated the nginx cache tag to md5(date to the minute). Every restart thus
+# changed the /<version>-<hash>/ prefix of all static URLs, and every returning
+# user re-downloaded the whole editor (~9.5 MB, ~1 s of nginx gzip CPU each).
+#
+# The tag only depends on the build, so it changes with every published build
+# and stays put across restarts and container re-creation. Explicit rotations
+# (pluginsmanager, AdminPanel font upload, manual flush-cache) are unchanged.
+#
+# The fingerprint of the font inputs lets entrypoint.sh regenerate (and rotate
+# the tag) only when custom or system fonts actually change.
+ARG DS_VERSION_HASH
+ARG BUILD_COMMITS
+RUN /usr/bin/documentserver-generate-allfonts.sh true && \
+    /usr/bin/documentserver-flush-cache.sh -r false \
+      -h "$(echo "${PRODUCT_VERSION}-${BUILD_NUMBER}-${DS_VERSION_HASH}-${BUILD_COMMITS}" | md5sum | cut -c1-32)" && \
+    . /usr/local/lib/euro-office/fonts-fingerprint.sh && \
+    fonts_fingerprint /var/www/${COMPANY_NAME_LOW}/Data > ${EO_ROOT}/.fonts-fingerprint
 
 ENTRYPOINT ["/entrypoint.sh"]

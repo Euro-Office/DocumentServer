@@ -37,6 +37,9 @@ BOOL_HELPER="${BOOL_HELPER:-$(dirname "$0")/../lib/bool.sh}"
 LOG_DIRS_HELPER="${LOG_DIRS_HELPER:-$(dirname "$0")/../lib/log-dirs.sh}"
 [ -r "$LOG_DIRS_HELPER" ] || LOG_DIRS_HELPER=/usr/local/lib/euro-office/log-dirs.sh
 . "$LOG_DIRS_HELPER"
+FONTS_FINGERPRINT_HELPER="${FONTS_FINGERPRINT_HELPER:-$(dirname "$0")/../lib/fonts-fingerprint.sh}"
+[ -r "$FONTS_FINGERPRINT_HELPER" ] || FONTS_FINGERPRINT_HELPER=/usr/local/lib/euro-office/fonts-fingerprint.sh
+. "$FONTS_FINGERPRINT_HELPER"
 require_bool JWT_ENABLED JWT_ENABLED_INBOX JWT_ENABLED_OUTBOX
 normalize_bool JWT_IN_BODY \
   WOPI_ENABLED PLUGINS_ENABLED PLUGINS_UPDATE_ON_START METRICS_ENABLED GENERATE_FONTS \
@@ -762,8 +765,22 @@ service nginx start
 # --------------------------------------------------------------------
 # Fonts + plugins (background where appropriate).
 # --------------------------------------------------------------------
+# The image already ships AllFonts.js, themes and the JS cache generated at
+# build time, with a cache tag pinned to the build. Regenerate only when the
+# font inputs changed (custom fonts mounted under $DATA_DIR, extra system
+# fonts): generate-allfonts then rotates the cache tag, which is what we want
+# because the fonts served to browsers changed. Regenerating unconditionally
+# cost ~27 s per start and rotated the tag on every restart, forcing every
+# returning user to re-download the whole editor.
+# Delete ${EO_ROOT}/.fonts-fingerprint to force a regeneration.
+FONTS_FINGERPRINT_FILE="${EO_ROOT}/.fonts-fingerprint"
 if [ "$GENERATE_FONTS" = "true" ] && command -v /usr/bin/documentserver-generate-allfonts.sh >/dev/null 2>&1; then
-  /usr/bin/documentserver-generate-allfonts.sh
+  fonts_fp_now="$(fonts_fingerprint "$DATA_DIR")"
+  if [ "$fonts_fp_now" != "$(cat "$FONTS_FINGERPRINT_FILE" 2>/dev/null)" ]; then
+    echo "[fonts] Font inputs changed; regenerating AllFonts.js, themes and JS cache"
+    /usr/bin/documentserver-generate-allfonts.sh \
+      && echo "$fonts_fp_now" > "$FONTS_FINGERPRINT_FILE"
+  fi
 fi
 
 # The image ships the bundled plugins. Store updates are opt-in, PLUGINS_INSTALL
@@ -779,6 +796,8 @@ if [ "$PLUGINS_ENABLED" = "true" ] && command -v documentserver-pluginsmanager.s
     if [ -n "$PLUGINS_INSTALL" ]; then
       documentserver-pluginsmanager.sh -r false --install="$PLUGINS_INSTALL" >/dev/null
     fi
+    # The start no longer rotates the cache tag by itself: do it when plugin files may have changed.
+    documentserver-flush-cache.sh >/dev/null 2>&1 || true
     echo "[pluginsmanager] Plugins initialization finished"
   ) &
 fi
