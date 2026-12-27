@@ -8,12 +8,10 @@ all: web-apps sdkjs core server #core/wasm
 
 # ARM64 platform accommodations
 IS_ARM64      := $(filter aarch64,$(shell uname -m))
-CC_PLATFORM   ?= $(if $(IS_ARM64),java,$(shell $(EO_DEV)/sdkjs/build/node_modules/google-closure-compiler-linux/compiler --version >/dev/null 2>&1 && echo "native,java" || echo "java"))
 PKG_TARGET    := linux-$(if $(IS_ARM64),arm64,x64)
 CORE_FLAGS    := -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS_DEBUG="-g -O0" -DCMAKE_C_FLAGS_DEBUG="-g -O0"
 SERVER_FLAGS  :=
-SDKJS_FLAGS   :=
-SDKJS_OPTS    := --compiled
+SDKJS_FLAGS   := SDK_SOURCE_MAPS=1
 WEBAPPS_FLAGS :=
 
 # Must match the DocumentServer version reported by the SDK (asc_getBuildVersion).
@@ -84,12 +82,26 @@ web-apps-dev:
 ## SDKJS BUILD
 ## -----------------
 
+SDKJS_OUT := /tmp/sdkjs-build
+SDKJS_ENV  = SDK_ADDONS=$(EO_DEV)/sdkjs-forms PRODUCT_VERSION=$(PRODUCT_VERSION) $(CFLAGS)
+
+# Builds next to the deployed tree and copies over it: `npm run build` deletes the
+# deployed sdkjs folder first, with generated files (AllFonts.js, theme images) the build does not make.
+# One editor at a time, all four at once ran out of memory with 6 GB.
 sdkjs:
 	@echo "Building sdkjs with flags $(CFLAGS)"
+	rm -rf $(SDKJS_OUT)
 	cd $(EO_DEV)/sdkjs/build && \
-	npm install && \
-	CC_PLATFORM=$(CC_PLATFORM) BUILD_ROOT=$(EO_ROOT) grunt $(SDKJS_OPTS) $(CFLAGS) develop && \
+	npm ci && \
+	export BUILD_ROOT=$(SDKJS_OUT) $(SDKJS_ENV) && \
+	node scripts/deploy-assets.cjs && \
+	for editor in word cell slide visio; do npm run build:$$editor || exit 1; done
+	chown -R --reference=$(EO_ROOT)/sdkjs $(SDKJS_OUT)/sdkjs
+	cp -a $(SDKJS_OUT)/sdkjs/. $(EO_ROOT)/sdkjs/
+	# x2t only writes its script caches when they are missing
+	find $(EO_ROOT)/sdkjs -name sdk-all.cache -delete
 	/usr/bin/documentserver-generate-allfonts.sh
+	$(FLUSH_CACHE)
 
 ## -----------------
 ## CORE BUILD
