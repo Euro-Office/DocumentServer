@@ -104,6 +104,31 @@ sdkjs:
 	$(FLUSH_CACHE)
 
 ## -----------------
+## UNBUNDLED EDITORS
+## -----------------
+
+SOURCE_CONF := /etc/nginx/includes/ds-00-source.conf
+
+.PHONY: front-dev front-prod
+
+# Serve web-apps and sdkjs from the source tree, a browser reload shows an edit
+front-dev:
+	$(CHECK_WEBAPPS_DEPS)
+	cd $(EO_DEV)/sdkjs/build && \
+	npm ci && \
+	env -u BUILD_ROOT $(SDKJS_ENV) npm run develop
+	cd $(EO_DEV)/web-apps/build && \
+	node -e 'import("./theme.config.mjs").then(t => Object.entries(t.themeDefines()).forEach(([k, v]) => console.log("var " + k + " = " + v + ";")))' > /tmp/build-defines.js
+	sed 's|@EO_ROOT@|$(EO_ROOT)|' $(EO_DEV)/develop/setup/ds-00-source.conf > $(SOURCE_CONF)
+	nginx -t || { rm -f $(SOURCE_CONF); exit 1; }
+	service nginx reload
+
+# Back to the bundled editors
+front-prod:
+	rm -f $(SOURCE_CONF)
+	$(FLUSH_CACHE)
+
+## -----------------
 ## CORE BUILD
 ## -----------------
 
