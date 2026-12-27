@@ -14,10 +14,8 @@ SERVER_FLAGS  :=
 SDKJS_FLAGS   := SDK_SOURCE_MAPS=1
 WEBAPPS_FLAGS :=
 
-# Must match the DocumentServer version reported by the SDK (asc_getBuildVersion).
-# onServerVersion() blocks asc_LoadDocument() when there is a mismatch, causing
-# a permanent skeleton UI.  Override on the command line when upgrading the container:
-#   PRODUCT_VERSION=9.4.0 make web-apps-dev
+# Editors only open documents if their version equals the server's. The image sets this
+# variable and the server reads it when it starts, so don't override it for a single build.
 PRODUCT_VERSION ?= $(shell cat $(EO_DEV)/VERSION)
 
 # "DocumentServer=<sha> web-apps=<sha> ..." for the About dialog, read from the mounted checkout
@@ -220,24 +218,26 @@ core/wasm: build-font build-spell build-zlib build-hash build-draw
 ## SERVER BUILD
 ## -----------------
 
+# $(4): extra pkg flags. No --options for the converter, its workers fail with them
 define build_server
 	@echo "Building $(1) with flags $(CFLAGS)"
 	cd $(1) && \
-	npm install && \
-	pkg . -t $(PKG_TARGET) --node-options="--max_old_space_size=4096" $(CFLAGS) -o $(2) && \
+	npm install --no-save && \
+	pkg . -t $(PKG_TARGET) $(4) $(CFLAGS) -o $(2) && \
 	supervisorctl restart $(3)
 endef
 
 
 server: server/common server/docservice server/converter server/metrics server/adminp
 
+# Current server sources read PRODUCT_VERSION themselves, only older ones have a quoted version to replace
 server/common:
 	cd $(EO_DEV)/server/Common && \
-	npm install && \
-	sed "s|\(const buildVersion = \).*|\1'${PRODUCT_VERSION}';|" -i sources/commondefines.js
+	npm install --no-save && \
+	sed "s|\(const buildVersion = \)'.*|\1'$(PRODUCT_VERSION)';|" -i sources/commondefines.js
 
 server/docservice: server/common
-	$(call build_server,$(EO_DEV)/server/DocService,${EO_ROOT}/server/DocService/docservice, docservice)
+	$(call build_server,$(EO_DEV)/server/DocService,${EO_ROOT}/server/DocService/docservice, docservice,--options max_old_space_size=4096)
 
 server/converter: server/common
 	$(call build_server,$(EO_DEV)/server/FileConverter,${EO_ROOT}/server/FileConverter/converter, converter)
@@ -253,5 +253,5 @@ server/adminp/srv: server/common
 server/adminp/cli: server/common
 	@echo "Building server/adminpanel/client with flags $(CFLAGS)"
 	cd $(EO_DEV)/server/AdminPanel/client && \
-	npm install && \
+	npm install --no-save && \
 	BUILD_ROOT=$(EO_ROOT)/server/AdminPanel/client npm run build $(CFLAGS)
