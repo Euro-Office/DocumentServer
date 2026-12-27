@@ -190,6 +190,7 @@ jobs:
           ARCH: ${{ matrix.arch }}
           BRAND: ${{ matrix.brand.name }}
           HEAD_REF: ${{ github.head_ref }}
+          SUBMODULE_OVERRIDES: ${{ github.event.inputs.core_branch }}${{ github.event.inputs.sdkjs_branch }}${{ github.event.inputs.web_apps_branch }}${{ github.event.inputs.server_branch }}
         run: |
           REF_NAME=$(echo "$GITHUB_REF_NAME" | tr '/+' '--')
           echo "ref_name=${REF_NAME}" >> $GITHUB_OUTPUT
@@ -223,6 +224,10 @@ jobs:
             CACHE_REF=$(echo "$HEAD_REF" | tr '/+' '--')
           elif [[ "$IS_TAG" == "true" ]]; then
             CACHE_FALLBACK="release-${REF_NAME}"
+          fi
+          # Other submodule branches must not replace the cache a tag reads
+          if [[ -n "$SUBMODULE_OVERRIDES" ]]; then
+            CACHE_REF="${CACHE_REF}-custom"
           fi
           echo "cache_ref=${CACHE_REF}"           >> $GITHUB_OUTPUT
           echo "cache_fallback=${CACHE_FALLBACK}" >> $GITHUB_OUTPUT

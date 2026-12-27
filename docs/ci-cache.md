@@ -19,7 +19,7 @@ architecture.
 | `dev-images.yml` | `dev-<slug>-<target>-<arch>` | its own, then `main-<target>-buildcache-<arch>` |
 
 - `<ref>` is the branch, PR or tag name with `/` and `+` replaced by `-`, for
-  example `main`, `458-merge` or `v9.3.6-rc.1`.
+  example `main`, `717-merge` or `v9.3.6-rc.1`.
 - `<fallback>` is `main`, or for a tag the cache of its release pull request,
   see [below](#who-reads-and-writes-what).
 - `<brand prefix>` is empty for euro-office and `nextcloud-office-` for that brand.
@@ -50,6 +50,7 @@ gets no cache override.
 | pull request | `<ref>-*` | `<ref>-*`, then `main-*` |
 | release pull request (`release/<tag>`) | `release-<tag>-*` | `release-<tag>-*`, then `main-*` |
 | tag | `<tag>-*` | `<tag>-*`, then `release-<tag>-*` |
+| manual run with a submodule branch set | `<ref>-custom-*` | `<ref>-custom-*`, then `main-*` |
 | `dev/<feature>` branch | `dev-<slug>-*` | `dev-<slug>-*`, then `main-*` |
 
 `main-*` is only ever written by `main` builds. The second cache in the table is only
