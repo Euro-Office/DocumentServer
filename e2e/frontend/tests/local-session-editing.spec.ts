@@ -214,6 +214,7 @@ const EDITOR_TYPES = [
     type: 'desktop',
     app: /\/documenteditor\/main\//,
     viewport: { width: 1280, height: 720 },
+    tag: { tag: [] as string[] },
     typeText: typeWithKeyboard,
     save: saveWithKeyboard,
   },
@@ -221,96 +222,99 @@ const EDITOR_TYPES = [
     type: 'mobile',
     app: /\/documenteditor\/mobile\//,
     viewport: { width: 390, height: 844 },
+    tag: { tag: ['@mobile'] as string[] },
     typeText: typeWithApi,
     save: saveWithApi,
   },
 ] as const;
 
-test.describe('Local session editing', () => {
+test.describe('Local session editing', { tag: ['@document', '@regression'] }, () => {
   for (const editor of EDITOR_TYPES) {
-    test(`edits, saves and reopens a docx with transport "self" (${editor.type})`, async ({
-      page,
-    }) => {
-      test.setTimeout(120_000);
-      await page.setViewportSize(editor.viewport);
-      await openHostPage(page, SINGLE_HOST_PAGE);
-      const missing = await missingCapabilities(page, ['localSession', 'localSessionEditing']);
-      // Skipped, not failed, while the image is built from a web-apps without
-      // local session editing; once it has it, every failure below is real.
-      // eslint-disable-next-line playwright/no-skipped-test
-      test.skip(missing.length > 0, `this build of web-apps lacks ${missing.join(', ')}`);
+    test(
+      `edits, saves and reopens a docx with transport "self" (${editor.type})`,
+      editor.tag,
+      async ({ page }) => {
+        test.setTimeout(120_000);
+        await page.setViewportSize(editor.viewport);
+        await openHostPage(page, SINGLE_HOST_PAGE);
+        const missing = await missingCapabilities(page, ['localSession', 'localSessionEditing']);
+        // Skipped, not failed, while the image is built from a web-apps without
+        // local session editing; once it has it, every failure below is real.
+        // eslint-disable-next-line playwright/no-skipped-test
+        test.skip(missing.length > 0, `this build of web-apps lacks ${missing.join(', ')}`);
 
-      const serverSession = watchServerSession(page);
-      const opened = await openSingle(page, {
-        data: Array.from(readFileSync(FIXTURE)),
-        type: editor.type,
-        mode: 'edit',
-      });
-      expect(opened).toEqual({ ready: true });
-      await expect(page.locator(EDITOR_IFRAME)).toHaveAttribute('src', editor.app);
-      expect(await editorApi(page, (api) => api.isViewMode)).toBe(false);
+        const serverSession = watchServerSession(page);
+        const opened = await openSingle(page, {
+          data: Array.from(readFileSync(FIXTURE)),
+          type: editor.type,
+          mode: 'edit',
+        });
+        expect(opened).toEqual({ ready: true });
+        await expect(page.locator(EDITOR_IFRAME)).toHaveAttribute('src', editor.app);
+        expect(await editorApi(page, (api) => api.isViewMode)).toBe(false);
 
-      await editor.typeText(page);
-      await editor.save(page);
-      await savedCount(page, 1);
-      const saved = await page.evaluate(async () => {
-        const { fileType, blob } = (window as unknown as SingleWindow).e2eSaves[0];
-        return {
-          fileType,
-          isBlob: blob instanceof Blob,
-          bytes: Array.from(new Uint8Array(await blob.arrayBuffer())),
-        };
-      });
-      expect(saved.fileType).toBe('docx');
-      expect(saved.isBlob).toBe(true);
-      // A docx is a zip archive: "PK\x03\x04".
-      expect(saved.bytes.slice(0, 4)).toEqual([0x50, 0x4b, 0x03, 0x04]);
+        await editor.typeText(page);
+        await editor.save(page);
+        await savedCount(page, 1);
+        const saved = await page.evaluate(async () => {
+          const { fileType, blob } = (window as unknown as SingleWindow).e2eSaves[0];
+          return {
+            fileType,
+            isBlob: blob instanceof Blob,
+            bytes: Array.from(new Uint8Array(await blob.arrayBuffer())),
+          };
+        });
+        expect(saved.fileType).toBe('docx');
+        expect(saved.isBlob).toBe(true);
+        // A docx is a zip archive: "PK\x03\x04".
+        expect(saved.bytes.slice(0, 4)).toEqual([0x50, 0x4b, 0x03, 0x04]);
 
-      const text = await documentText(page);
-      expect(text).toContain(FIXTURE_TEXT);
-      expect(text).toContain(TYPED_TEXT);
-      try {
-        await expect
-          .poll(() => editorApi(page, (api) => api.isDocumentModified()), {
-            message: 'the document is not modified after the save',
-          })
-          .toBe(false);
-      } catch (error) {
-        // Which of sdkjs's conditions keeps the document modified
-        const state = await editorApi(page, (api) => ({
-          canSave: api.canSave,
-          isDocumentModify: api.isDocumentModify,
-          historyHasChanges: (
-            window as unknown as { AscCommon: { History: { Have_Changes(): boolean } } }
-          ).AscCommon.History.Have_Changes(),
-          compositeInput: api.WordControl.m_oLogicDocument.getCompositeInput().isInProgress(),
-        }));
-        console.log(`--- save state ---\n${JSON.stringify(state)}\n--- end ---`);
-        throw error;
-      }
+        const text = await documentText(page);
+        expect(text).toContain(FIXTURE_TEXT);
+        expect(text).toContain(TYPED_TEXT);
+        try {
+          await expect
+            .poll(() => editorApi(page, (api) => api.isDocumentModified()), {
+              message: 'the document is not modified after the save',
+            })
+            .toBe(false);
+        } catch (error) {
+          // Which of sdkjs's conditions keeps the document modified
+          const state = await editorApi(page, (api) => ({
+            canSave: api.canSave,
+            isDocumentModify: api.isDocumentModify,
+            historyHasChanges: (
+              window as unknown as { AscCommon: { History: { Have_Changes(): boolean } } }
+            ).AscCommon.History.Have_Changes(),
+            compositeInput: api.WordControl.m_oLogicDocument.getCompositeInput().isInProgress(),
+          }));
+          console.log(`--- save state ---\n${JSON.stringify(state)}\n--- end ---`);
+          throw error;
+        }
 
-      // Saving again exports again, although nothing changed since.
-      await editor.save(page);
-      await savedCount(page, 2);
-      expect(
-        await page.evaluate(() => (window as unknown as SingleWindow).e2eSaves[1].fileType),
-      ).toBe('docx');
-      expect(serverSession).toEqual([]);
+        // Saving again exports again, although nothing changed since.
+        await editor.save(page);
+        await savedCount(page, 2);
+        expect(
+          await page.evaluate(() => (window as unknown as SingleWindow).e2eSaves[1].fileType),
+        ).toBe('docx');
+        expect(serverSession).toEqual([]);
 
-      // The saved file is what the host would store: it opens in a fresh
-      // session with the typed text in it.
-      await openHostPage(page, SINGLE_HOST_PAGE);
-      const reopened = await openSingle(page, {
-        data: saved.bytes,
-        type: editor.type,
-        mode: 'view',
-      });
-      expect(reopened).toEqual({ ready: true });
-      const reopenedText = await documentText(page);
-      expect(reopenedText).toContain(FIXTURE_TEXT);
-      expect(reopenedText).toContain(TYPED_TEXT);
-      expect(serverSession).toEqual([]);
-    });
+        // The saved file is what the host would store: it opens in a fresh
+        // session with the typed text in it.
+        await openHostPage(page, SINGLE_HOST_PAGE);
+        const reopened = await openSingle(page, {
+          data: saved.bytes,
+          type: editor.type,
+          mode: 'view',
+        });
+        expect(reopened).toEqual({ ready: true });
+        const reopenedText = await documentText(page);
+        expect(reopenedText).toContain(FIXTURE_TEXT);
+        expect(reopenedText).toContain(TYPED_TEXT);
+        expect(serverSession).toEqual([]);
+      },
+    );
   }
 
   test('relays co-editing between two editors with transport "host"', async ({
