@@ -3,9 +3,10 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { test, expect, FrameLocator } from '@playwright/test';
+import { test, expect, FrameLocator, Page } from '@playwright/test';
 import {
   EDITOR_TYPES,
+  cleanUpStoredFiles,
   editorApi,
   editorFor,
   editorFrameEvaluateFn,
@@ -17,10 +18,17 @@ import {
   openNewEditor,
   openRibbonTab,
   openSearchBar,
+  openStoredEditor,
   typeAndCommitEdit,
+  uniqueFileName,
+  uploadFixtureFile,
 } from './helpers';
 import { editorViewOffset, openChartEditor } from './document/document.helpers';
-import { expectSlideshowRunning, startSlideshow } from './presentation/presentation.helpers';
+import {
+  clearSelection,
+  expectSlideshowRunning,
+  startSlideshow,
+} from './presentation/presentation.helpers';
 
 // Zen mode hides the editor chrome (toolbar, statusbar, left/right menus,
 // title header) and shows an overlay with an exit button. Esc exits as well —
@@ -85,6 +93,30 @@ function zenModeShortcut(isMac: boolean) {
   return isMac ? 'Meta+Shift+z' : 'Control+Shift+z';
 }
 
+// Files these tests created on the server, removed once the spec is done (see
+// cleanUpStoredFiles for why afterAll, not afterEach). The create-new route
+// stores a file per test; without cleanup a run against a long-lived server
+// (E2E_BASE_URL) accumulates one per test per run.
+const createdFiles: string[] = [];
+
+test.afterAll(({ browser }) => cleanUpStoredFiles(browser, createdFiles));
+
+/**
+ * openNewEditor plus cleanup tracking: the create-new route (`?fileExt=`)
+ * stores a file on the server under a name the app generates, so read the name
+ * back off the editor URL and register it for removal in afterAll.
+ */
+async function openTrackedNewEditor(page: Page, selector: string, urlExt: RegExp | string) {
+  const result = await openNewEditor(page, selector, urlExt);
+  // searchParams already percent-decodes; do not decode a second time.
+  const fileName = new URL(result.editorPage.url()).searchParams.get('fileName');
+  if (!fileName) {
+    throw new Error(`Editor URL carries no fileName parameter: ${result.editorPage.url()}`);
+  }
+  createdFiles.push(fileName);
+  return result;
+}
+
 test.describe('Zen mode', { tag: '@regression' }, () => {
   // One test per editor walks every way in and out: the View tab button and
   // Esc, then the Ctrl+Shift+Z (Cmd+Shift+Z on macOS) toggle shortcut, which
@@ -98,7 +130,14 @@ test.describe('Zen mode', { tag: '@regression' }, () => {
       `entering and leaving zen mode (${editor.label})`,
       { tag: editor.tag },
       async ({ page }) => {
-        const { editorPage, frame } = await openNewEditor(page, editor.selector, editor.fileExt);
+        const { editorPage, frame } = await openTrackedNewEditor(page, editor.selector, editor.fileExt);
+
+        // A new presentation opens with the title placeholder selected; the
+        // first Esc would be consumed by deselecting it instead of exiting zen
+        // mode. Clear any default selection so the test exercises the plain
+        // enter/exit path. No-op outside the presentation editor, hence the
+        // unconditional call for every editor type.
+        await clearSelection(editorPage);
 
         await test.step('enter zen mode from the View tab', async () => {
           await expectUndoDisabled(frame);
@@ -155,7 +194,7 @@ test.describe('Zen mode keyboard flows', { tag: '@regression' }, () => {
       `typing reaches the document before, during, and after zen mode (${editor.label})`,
       { tag: editor.tag },
       async ({ page }) => {
-        const { editorPage, frame } = await openNewEditor(page, editor.selector, editor.fileExt);
+        const { editorPage, frame } = await openTrackedNewEditor(page, editor.selector, editor.fileExt);
 
         await test.step('enter zen mode on a clean document', async () => {
           await expectUndoDisabled(frame);
@@ -194,7 +233,7 @@ test.describe('Zen mode keyboard flows', { tag: '@regression' }, () => {
       `zen mode and the Ctrl+F search bar (${editor.label})`,
       { tag: editor.tag },
       async ({ page }) => {
-        const { editorPage, frame } = await openNewEditor(page, editor.selector, editor.fileExt);
+        const { editorPage, frame } = await openTrackedNewEditor(page, editor.selector, editor.fileExt);
 
         const isMac = await isMacUserAgent(editorPage);
         const searchInput = frame.locator('#search-bar-text');
@@ -263,7 +302,7 @@ test.describe('Zen mode keyboard flows', { tag: '@regression' }, () => {
   for (const editor of EDITOR_TYPES) {
     // eslint-disable-next-line playwright/valid-test-tags -- tag comes from the table above
     test(`zen mode and the File menu (${editor.label})`, { tag: editor.tag }, async ({ page }) => {
-      const { editorPage, frame } = await openNewEditor(page, editor.selector, editor.fileExt);
+      const { editorPage, frame } = await openTrackedNewEditor(page, editor.selector, editor.fileExt);
 
       // The File menu shortcut is ctrl+alt+f on macOS and alt+f elsewhere.
       const isMac = await isMacUserAgent(editorPage);
@@ -305,7 +344,7 @@ test.describe('Zen mode keyboard flows', { tag: '@regression' }, () => {
       `Esc closes an open modal dialog and stays in zen mode (${editor.label})`,
       { tag: editor.tag },
       async ({ page }) => {
-        const { editorPage, frame } = await openNewEditor(page, editor.selector, editor.fileExt);
+        const { editorPage, frame } = await openTrackedNewEditor(page, editor.selector, editor.fileExt);
 
         // A shape must be selected first: the presentation editor offers the
         // hyperlink dialog only for a selection.
@@ -342,6 +381,19 @@ test.describe('Zen mode keyboard flows', { tag: '@regression' }, () => {
           await expectZenModeOn(frame);
         });
 
+        // In the presentation editor a shape is still selected after the
+        // dialog closes (the hyperlink dialog requires a selection). The next
+        // Esc is consumed by deselecting that shape, so zen mode stays; only
+        // the Esc after that exits. The document and spreadsheet editors have
+        // no selection here, so their next Esc exits directly.
+        // eslint-disable-next-line playwright/no-conditional-in-test
+        if (editor.label === 'Presentation') {
+          await test.step('Esc deselects the still-selected shape and stays in zen mode', async () => {
+            await editorPage.keyboard.press('Escape');
+            await expectZenModeOn(frame);
+          });
+        }
+
         await test.step('a plain Esc with nothing else open exits zen mode', async () => {
           await editorPage.keyboard.press('Escape');
           await expectZenModeOff(frame);
@@ -358,22 +410,30 @@ test.describe('Zen mode keyboard flows', { tag: '@regression' }, () => {
     { tag: '@document' },
     async ({ page }) => {
       const editor = editorFor('Document');
-      const { editorPage, frame } = await openNewEditor(page, editor.selector, editor.fileExt);
+      const { editorPage, frame } = await openTrackedNewEditor(page, editor.selector, editor.fileExt);
 
       const { chartEditor, frameEditor } = await test.step('open the embedded chart editor', () =>
         openChartEditor(editorPage, frame));
 
       await test.step('the toggle shortcut is ignored inside the embedded editor', async () => {
         // Click a cell so the key goes to the embedded editor, as when a user
-        // edits the chart data.
-        await frameEditor.locator('#ws-canvas').click();
+        // edits the chart data. The click has to aim at the overlay canvas: the
+        // grid's own #ws-canvas sits under #ws-canvas-graphic-overlay, which is
+        // absolutely positioned over it and is what a user's click actually
+        // lands on (sdkjs/cell/css/main.css), so clicking #ws-canvas directly
+        // never becomes actionable.
+        await frameEditor.locator('#ws-canvas-graphic-overlay').click();
 
         const isMac = await isMacUserAgent(editorPage);
         await editorPage.keyboard.press(zenModeShortcut(isMac));
 
         // Neither the embedded editor nor the document editor enters zen mode.
+        // The overlay element is not a marker of zen mode being on: every editor
+        // creates it on launch and CSS keeps it display:none until the
+        // controller shows it, so the assertion is that it stays hidden.
         await expect(frameEditor.locator('body')).not.toHaveClass(ZEN_BODY_CLASS_RE);
-        await expect(frameEditor.locator('.' + ZEN_OVERLAY_CLASS)).toHaveCount(0);
+        await expect(frameEditor.locator('.' + ZEN_OVERLAY_CLASS)).toBeHidden();
+        await expect(frameEditor.locator(ZEN_EXIT_BUTTON)).toBeHidden();
         await expectZenModeOff(frame);
       });
 
@@ -392,7 +452,7 @@ test.describe('Zen mode keyboard flows', { tag: '@regression' }, () => {
     { tag: '@presentation' },
     async ({ page }) => {
       const editor = editorFor('Presentation');
-      const { editorPage, frame } = await openNewEditor(page, editor.selector, editor.fileExt);
+      const { editorPage, frame } = await openTrackedNewEditor(page, editor.selector, editor.fileExt);
 
       const selectedCount = () =>
         editorApi(editorPage, (api) => api.asc_getSelectedDrawingObjectsCount());
@@ -427,7 +487,7 @@ test.describe('Zen mode keyboard flows', { tag: '@regression' }, () => {
     { tag: '@spreadsheet' },
     async ({ page }) => {
       const editor = editorFor('Spreadsheet');
-      const { editorPage, frame } = await openNewEditor(page, editor.selector, editor.fileExt);
+      const { editorPage, frame } = await openTrackedNewEditor(page, editor.selector, editor.fileExt);
 
       const isCellEdited = () => editorApi(editorPage, (api) => Boolean(api.isCellEdited));
 
@@ -465,7 +525,7 @@ test.describe('Zen mode keyboard flows', { tag: '@regression' }, () => {
     { tag: '@document' },
     async ({ page }) => {
       const editor = editorFor('Document');
-      const { editorPage, frame } = await openNewEditor(page, editor.selector, editor.fileExt);
+      const { editorPage, frame } = await openTrackedNewEditor(page, editor.selector, editor.fileExt);
 
       const isDrawTablePen = () => editorApi(editorPage, (api) => Boolean(api.isDrawTablePen));
 
@@ -507,7 +567,7 @@ test.describe('Zen mode keyboard flows', { tag: '@regression' }, () => {
     { tag: '@document' },
     async ({ page }) => {
       const editor = editorFor('Document');
-      const { editorPage, frame } = await openNewEditor(page, editor.selector, editor.fileExt);
+      const { editorPage, frame } = await openTrackedNewEditor(page, editor.selector, editor.fileExt);
 
       // Poll until the rulers have claimed their space instead of reading once.
       await expect.poll(() => editorViewOffset(editorPage)).not.toBeNull();
@@ -551,7 +611,7 @@ test.describe('Zen mode and the slideshow', { tag: '@regression' }, () => {
     { tag: '@presentation' },
     async ({ page }) => {
       const editor = editorFor('Presentation');
-      const { editorPage, frame } = await openNewEditor(page, editor.selector, editor.fileExt);
+      const { editorPage, frame } = await openTrackedNewEditor(page, editor.selector, editor.fileExt);
 
       const isMac = await isMacUserAgent(editorPage);
 
@@ -576,7 +636,15 @@ test.describe('Zen mode and the slideshow', { tag: '@regression' }, () => {
         await expectZenModeOn(frame);
       });
 
-      await test.step('a second, deliberate Esc leaves zen mode', async () => {
+      // Ending the slideshow can leave the shown shape selected (with a text
+      // selection inside it); each such state would consume the next Esc
+      // before zen mode can exit. Clear any selection state explicitly so the
+      // test does not depend on how many layers the show left behind.
+      await test.step('clear any selection state the slideshow left behind', async () => {
+        await clearSelection(editorPage);
+      });
+
+      await test.step('a deliberate Esc leaves zen mode', async () => {
         await editorPage.keyboard.press('Escape');
         await expectZenModeOff(frame);
       });
@@ -589,6 +657,58 @@ test.describe('Zen mode and the slideshow', { tag: '@regression' }, () => {
         await editorPage.keyboard.press(zenModeShortcut(isMac));
         await expectZenModeOff(frame);
         await expectSlideshowRunning(frame);
+      });
+    },
+  );
+});
+
+// ---------------------------------------------------------------------------
+// Zen mode in the PDF editor.
+//
+// The PDF editor has no create-new route — it opens from an uploaded file — so
+// this describe uploads its own fixture (registered for cleanup in the shared
+// createdFiles array). The PDF Esc branch consumes the key for its own tools
+// (ink drawer, marker, add-shape, redact, link) and for the fallback
+// deselect/escape-form; the redact tool is toggled through the api so the
+// consumed Esc is deterministic.
+// ---------------------------------------------------------------------------
+
+test.describe('Zen mode (PDF editor)', { tag: '@regression' }, () => {
+  test(
+    'Esc leaves the redact tool without leaving zen mode (PDF)',
+    { tag: '@pdf' },
+    async ({ page }) => {
+      await page.goto('/example/');
+      const fileName = await uploadFixtureFile(page, 'pdf', uniqueFileName('zen', 'pdf'));
+      createdFiles.push(fileName);
+      const { editorPage, frame } = await openStoredEditor(page, fileName, /\.pdf/);
+
+      // Prove the PDF editor actually loaded; the other editors answer false.
+      await expect
+        .poll(() => editorApi(editorPage, (api) => api.isPdfEditor()).catch(() => false))
+        .toBe(true);
+
+      const isRedactTool = () => editorApi(editorPage, (api) => Boolean(api.IsRedactTool()));
+
+      await test.step('enter zen mode', async () => {
+        await enterZenMode(frame);
+      });
+
+      await test.step('turn on the redact tool through the api', async () => {
+        await editorApi(editorPage, (api) => api.SetRedactTool(true));
+        await expect.poll(() => isRedactTool()).toBe(true);
+        await expectZenModeOn(frame);
+      });
+
+      await test.step('Esc leaves the redact tool but stays in zen mode', async () => {
+        await editorPage.keyboard.press('Escape');
+        await expect.poll(() => isRedactTool()).toBe(false);
+        await expectZenModeOn(frame);
+      });
+
+      await test.step('the next, unconsumed Esc exits zen mode', async () => {
+        await editorPage.keyboard.press('Escape');
+        await expectZenModeOff(frame);
       });
     },
   );
