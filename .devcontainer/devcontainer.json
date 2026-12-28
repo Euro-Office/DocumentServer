@@ -1,0 +1,79 @@
+// SPDX-FileCopyrightText: Euro-Office contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+// Dev container extracted from develop/eo.sh: the container IS the document
+// server (ghcr.io/euro-office/documentserver:latest-dev, multi-arch). The
+// workspace must mount at /develop because EO_DEV=/develop is baked into the
+// image and the in-container Makefile resolves all source paths from it.
+{
+  "name": "Euro-Office DocumentServer Dev",
+  "image": "ghcr.io/euro-office/documentserver:latest-dev",
+
+  // Mount the repo at /develop, not the default /workspaces/..., so that
+  // EO_DEV=/develop (set in build/.docker/develop.bake.Dockerfile) and the
+  // bind-mounted /Makefile line up with the in-container make targets.
+  // workspaceMount must be the full key=value mount string — a bare target
+  // path is passed verbatim to `docker run --mount` and rejected.
+  "workspaceMount": "source=${localWorkspaceFolder},target=/develop,type=bind,consistency=cached",
+  "workspaceFolder": "/develop",
+
+  // Same bind mounts as `eo.sh up` (develop/eo.sh:113-114).
+  "mounts": [
+    "source=${localWorkspaceFolder}/develop/setup/Makefile,target=/Makefile,type=bind",
+    // Writable bind mount of .git (submodule metadata under .git/modules is
+    // covered too). The container runs as root (the document server needs
+    // it), so postCreateCommand installs a git wrapper that executes git as
+    // a user whose UID/GID match the host user owning the mounted workspace:
+    // in-container git writes land on the host owned by that user, never by
+    // root, so host-side commits keep working.
+    "source=${localWorkspaceFolder}/.git,target=/develop/.git,type=bind"
+  ],
+
+  "features": {
+    "ghcr.io/schlich/devcontainer-features/playwright:0": {}
+  },
+
+  // The document server serves HTTP on container port 80 (nginx).
+  "forwardPorts": [80, 5173],
+  "portsAttributes": {
+    "80": {
+      "label": "Document Server",
+      "onAutoForward": "silent"
+    },
+    "5173": {
+      "label": "Frontend Development",
+      "onAutoForward": "silent"
+    }
+  },
+
+  // Env vars from the `docker run` in eo.sh cmd_up (develop/eo.sh:104-112).
+  // containerEnv maps to docker -e, so the image entrypoint and supervisord
+  // services see them at startup (EXAMPLE_ENABLED, JWT_SECRET, ...).
+  "containerEnv": {
+    "EXAMPLE_ENABLED": "true",
+    "WOPI_ENABLED": "true",
+    "JWT_SECRET": "${localEnv:EO_JWT_SECRET:euro-office-dev-jwt-secret-key-2026}",
+    "USE_UNAUTHORIZED_STORAGE": "true",
+    "ALLOW_PRIVATE_IP_ADDRESS": "true",
+    "THEME": "euro-office",
+    "NGINX_CLIENT_MAX_BODY_SIZE": "500m",
+    "MAX_FILE_SIZE": "524288000"
+  },
+
+  // remoteEnv applies to shells and the VS Code server inside the container.
+  // safe.directory=* avoids "dubious ownership" when the mounted repo's UID
+  // differs from the container user (the Makefile sets the same inline).
+  "remoteEnv": {
+    "GIT_CONFIG_COUNT": "1",
+    "GIT_CONFIG_KEY_0": "safe.directory",
+    "GIT_CONFIG_VALUE_0": "*"
+  },
+
+  // Start the document server and wait for readiness, mirroring eo.sh cmd_up
+  // (develop/eo.sh:104-141). The dev container is started with the editor's own
+  // command, not the image entrypoint, so /entrypoint.sh is launched detached
+  // here — only when supervisord is not already running, so a container
+  // restart does not start a second instance. Then poll /healthcheck up to
+  // 300s, like eo.sh.
+  "postStartCommand": "if ! pgrep -x supervisord >/dev/null 2>&1; then setsid nohup /entrypoint.sh >/tmp/devcontainer-entrypoint.log 2>&1 </dev/null & fi; for i in $(seq 1 150); do curl -sf http://localhost/healthcheck >/dev/null 2>&1 && break; sleep 2; done; if curl -sf http://localhost/healthcheck >/dev/null 2>&1; then echo 'Document server ready: http://localhost/example/'; else echo 'WARNING: /healthcheck did not pass within 300s — see /tmp/devcontainer-entrypoint.log'; fi"
+}

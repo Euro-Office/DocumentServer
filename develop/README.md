@@ -149,6 +149,23 @@ make wipe-next NC_BRANCH=stable33     # wipes nc_data_stable33
 
   then build with DEBUG=1, e.g. make sdkjs DEBUG=1
 
+#### Frontend development with Vite (no rebuild loop)
+
+A Vite dev server (kept in this repo at `develop/vite/`, not in the web-apps submodule) serves the unbundled frontend straight from your checkout and proxies all backend calls to the running DocumentServer:
+
+```sh
+cd develop/vite && npm install          # once — vite itself
+npm run dev   # default backend: VITE_BACKEND=http://localhost:80
+# then use the example app, e.g. http://localhost:5173/example/
+```
+
+What Vite serves vs. proxies (mirrors the production nginx layout, see `develop/vite/vite.config.mjs`):
+
+- from the checkout: `/web-apps/…`, `/sdkjs/…` (sources, via the `sdkjs/develop` script lists), `/dictionaries/…`, `/fonts/…` (from `core-fonts/`), `/meta/formats`, editor `index.html` pages (with brand defines injected), vendor libs from `develop/vite/node_modules`
+- proxied to `VITE_BACKEND`: everything else — `/example`, `/docservice`, `/healthcheck`, `/cache/files`, WebSocket `/doc/…` upgrades, … — including built artifacts missing from the checkout (`sdkjs/word/sdk-all-min.js`, `sdkjs/common/AllFonts.js`) and version-prefixed URLs (`/9.3.9-…/…` is stripped, like nginx). The original `Host` header is forwarded so the server builds absolute URLs pointing back at the Vite origin (otherwise presigned downloads fail CORS and the editor shows "Download failed").
+
+Edits to frontend sources are picked up on the next page reload; no webpack/make step is involved. `make web-apps` is still required for production image builds. Playwright E2E tests can run against this server via `e2e/pw-vite.config.ts` (`npx playwright test -c pw-vite.config.ts …` from `e2e/`; it starts Vite through the `webServer` config if it is not already running).
+
 #### ARM64 support (Apple Silicon / Graviton)
 
 The Docker image and dev Makefile handle ARM64 automatically:

@@ -1,0 +1,18 @@
+{
+  "name": "euro-office-vite-dev",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Vite dev server for Euro-Office frontend development (serves web-apps/sdkjs from the checkout, proxies backend calls to a running DocumentServer). See vite.config.mjs.",
+  "scripts": {
+    "dev": "vite --config vite.config.mjs --host 0.0.0.0"
+  },
+  "dependencies": {
+    "glob": "^8.1.0",
+    "vite": "^7.3.4"
+  },
+  "devDependencies": {
+    "@types/jquery": "^3.5.34",
+    "@types/sizzle": "^2.3.9"
+  }
+}
