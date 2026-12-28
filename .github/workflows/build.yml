@@ -413,9 +413,9 @@ jobs:
         with:
           path: ccache
           # A new key per run: an exact hit would save nothing
-          key: ccache-core-${{ matrix.brand.name }}-${{ matrix.arch }}-${{ github.run_id }}
+          key: ccache-core-${{ matrix.arch }}-${{ github.run_id }}
           restore-keys: |
-            ccache-core-${{ matrix.brand.name }}-${{ matrix.arch }}-
+            ccache-core-${{ matrix.arch }}-
             ccache-core-
 
       - name: Inject ccache into BuildKit
@@ -436,9 +436,9 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 # zizmor: ignore[cache-poisoning]
         with:
           path: wasm-ccache
-          key: ccache-wasm-${{ matrix.brand.name }}-${{ matrix.arch }}-${{ github.run_id }}
+          key: ccache-wasm-${{ matrix.arch }}-${{ github.run_id }}
           restore-keys: |
-            ccache-wasm-${{ matrix.brand.name }}-${{ matrix.arch }}-
+            ccache-wasm-${{ matrix.arch }}-
             ccache-wasm-
 
       - name: Inject wasm ccache into BuildKit
@@ -476,6 +476,9 @@ jobs:
           # to ../../../build and every leg fails with "lstat ../../../build:
           # no such file or directory". The last line clears every cache-to
           # for fork PRs; bake applies --set in order, so it must stay last.
+          # core, core-wasm, sdkjs and web-apps have no brand prefix in their
+          # cache refs: their Dockerfiles declare no brand ARG and copy no brand
+          # files. Add cache_prefix back to any of them that starts to.
           # (Note: comments must stay outside the set: block below, which is
           # parsed line by line.)
           set: |
