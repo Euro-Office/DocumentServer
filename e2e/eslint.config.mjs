@@ -13,6 +13,14 @@ export default tseslint.config(
   {
     files: ['frontend/**/*.ts'],
     ...playwright.configs['flat/recommended'],
+    rules: {
+      ...playwright.configs['flat/recommended'].rules,
+      // expectCell, expectColumn and expectChartCount (helpers/spreadsheet) wrap expect.poll, so they are assertions.
+      'playwright/expect-expect': [
+        'warn',
+        { assertFunctionNames: ['expect', 'expectCell', 'expectColumn', 'expectChartCount'] },
+      ],
+    },
   },
   prettier,
 );
