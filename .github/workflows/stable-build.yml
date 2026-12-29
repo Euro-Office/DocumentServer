@@ -1,0 +1,70 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-FileCopyrightText: Euro-Office contributors
+
+name: Stable build
+
+# Builds the packages of the stable-X.Y branch of the newest release's line
+# once a day, so that Euro-Office/smoke can test the backports before the next
+# release. Runs ci.yml on that branch by workflow_dispatch, which builds every
+# arch and brand and uploads packages-amd64 and packages-arm64 (kept 7 days),
+# but pushes no release, :nightly or :latest-dev image.
+#
+# Nothing is dispatched when the branch tip is a final release tag, when this
+# workflow's run for the tip is still going, or when its packages are less
+# than 6 days old. When the last run for the tip ended without packages, this
+# workflow fails instead of building it again: re-run that ci.yml run.
+#
+# Contract for Euro-Office/smoke: take the newest completed ci.yml run with
+# event workflow_dispatch and actor github-actions[bot] (this workflow, also
+# after a person re-ran it) on that branch, of a commit newer than the release,
+# that has packages-<arch> artifacts for both arches. Red test legs don't matter.
+
+on:
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+
+jobs:
+  dispatch:
+    if: github.repository == 'Euro-Office/DocumentServer'
+    runs-on: ${{ github.event.repository.private && 'self-hosted' || fromJSON(vars.RUNNER_LOW || '"ubuntu-latest"') }}
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+
+      - name: Dispatch CI on the stable branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          target=$(git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" 'refs/heads/stable-*' 'refs/tags/v*' |
+            .github/scripts/stable-build-target.sh)
+          if [[ -z "$target" ]]; then
+            echo "::notice::The stable branch is at a release tag, nothing to build."
+            exit 0
+          fi
+          read -r branch sha <<<"$target"
+          state=$(.github/scripts/stable-build-runs.sh "$branch" "$sha" | .github/scripts/stable-build-state.sh)
+          case $state in
+            skip)
+              echo "::notice::$branch at $sha is built already or still building."
+              exit 0
+              ;;
+            failed)
+              echo "::error::The last build of $branch at $sha made no packages. Fix the branch, or re-run that ci.yml run."
+              exit 1
+              ;;
+          esac
+          gh workflow run ci.yml -R "$GITHUB_REPOSITORY" --ref "$branch"
+          echo "::notice::Dispatched ci.yml on $branch at $sha."

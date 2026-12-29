@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-FileCopyrightText: Euro-Office contributors
+
 SHELL := /bin/bash
 
 all: web-apps sdkjs core server #core/wasm

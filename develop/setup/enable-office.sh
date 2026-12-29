@@ -1,4 +1,7 @@
 #!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-FileCopyrightText: Euro-Office contributors
+
 
 php /var/www/html/occ config:system:set trusted_domains 10 --value=nextcloud
 

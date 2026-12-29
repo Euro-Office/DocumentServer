@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-FileCopyrightText: Euro-Office contributors
+
 # ─────────────────────────────────────────────────────────────
 # Shared APT/DNF archive for nextcloud-office
 #
@@ -56,7 +59,7 @@ permissions: {}
 
 jobs:
   publish:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.repository.private && 'self-hosted' || 'ubuntu-latest' }}
     permissions:
       actions: read          # download-artifact from the calling run
     # Up to 90 min waiting for the cross-repo lock plus the publish itself.

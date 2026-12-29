@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-FileCopyrightText: Euro-Office contributors
+
 # provision-rpm.sh — Vagrant provisioner for Rocky Linux 9 (and RHEL-family) VMs.
 # Installs prerequisites, the .rpm package from /pkgs, and starts all services.
 # The VM is left running for manual inspection.
@@ -47,7 +50,6 @@ dnf install -y \
   redis rabbitmq-server \
   nginx supervisor \
   curl sudo ca-certificates \
-  xorg-x11-server-Xvfb \
   liberation-mono-fonts \
   logrotate openssl cabextract xdg-utils
 

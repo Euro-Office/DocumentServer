@@ -1,5 +1,8 @@
 # -*- mode: ruby -*-
 # vi: set ft=ruby :
+# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-FileCopyrightText: Euro-Office contributors
+
 #
 # Vagrant multi-machine setup for testing Euro-Office Document Server
 # .deb and .rpm packages on real VMs.

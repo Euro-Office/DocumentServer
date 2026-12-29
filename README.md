@@ -1,9 +1,9 @@
 <!--
 SPDX-FileCopyrightText: 2026 Euro-Office contributors
-SPDX-License-Identifier: AGPL
+SPDX-License-Identifier: AGPL-3.0-only
 -->
 
-[![License](https://img.shields.io/badge/License-GNU%20AGPL%20V3-green.svg?style=flat)](https://www.gnu.org/licenses/agpl-3.0.en.html)
+[![License: AGPL-3.0-only with additional terms](https://img.shields.io/badge/License-AGPL--3.0--only%20with%20additional%20terms-green.svg?style=flat)](LICENSE)
 
 # Euro-Office
 **Your sovereign office**
@@ -33,3 +33,9 @@ docker run -i -t -d -p 8080:80 --restart=always -e EXAMPLE_ENABLED=true -e JWT_S
 ### Building
 
 Our build steps and processes are documented in https://github.com/Euro-Office/DocumentServer/tree/main/build. For development there are more detailed steps to build and run individual components in https://github.com/Euro-Office/DocumentServer/tree/main/develop 
+
+## Origin and licence
+
+Euro-Office is based on the original ONLYOFFICE software developed by Ascensio System SIA ([ONLYOFFICE/DocumentServer](https://github.com/ONLYOFFICE/DocumentServer)). Euro-Office is not affiliated with, endorsed by, or sponsored by Ascensio System SIA. ONLYOFFICE is a trademark of Ascensio System SIA.
+
+Euro-Office is licensed under the GNU Affero General Public License v3.0 (AGPL-3.0-only) with the additional terms under its Section 7 in [LICENSE](LICENSE): retention of notices and attribution, modification notices, legal notices in user interfaces, no trademark licence, and CC BY-SA 4.0 for non-code content. Each component repository lists the changes made by the Euro-Office contributors in its `MODIFICATIONS.txt`; the packages and images ship the combined record next to `NOTICE`.

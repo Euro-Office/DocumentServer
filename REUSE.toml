@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-FileCopyrightText: Euro-Office contributors
+
+version = 1
+
+# This repository shares no history with ONLYOFFICE's, so files copied from other ONLYOFFICE
+# repositories are listed here, found by comparing their content with upstream's trees:
+# ONLYOFFICE/Docker-Docs (v9.3.1-1, v9.4.0-1), ONLYOFFICE/Docker-DocumentServer (v9.3.1, v9.4.0).
+# None of the sources has a copyright header.
+
+# Unchanged upstream: Docker-Docs config/nginx/nginx.conf and scripts/sqlplus
+[[annotations]]
+path = [
+    "build/configs/orchestrated/nginx/nginx.conf",
+    "build/scripts/orchestrated/sqlplus",
+]
+SPDX-FileCopyrightText = "Ascensio System SIA"
+SPDX-License-Identifier = "AGPL-3.0-only"
+
+# Changed by us, our notice in the file. Docker-Docs: Dockerfile, config/nginx/includes/ (from
+# document-server-package's http-common.conf.m4), *-entrypoint.sh. Docker-DocumentServer:
+# config/supervisor/ds/ds-*.conf, run-document-server.sh (rewritten as entrypoint.sh).
+# aggregate: REUSE keeps Ascensio's copyright next to the in-file notice; the licence gate
+# (--base none) checks that notice
+[[annotations]]
+path = [
+    "build/.docker/orchestrated.bake.Dockerfile",
+    "build/configs/orchestrated/nginx/includes/http-common.conf",
+    "build/configs/orchestrated/nginx/includes/http-upstream.conf",
+    "build/configs/standalone/supervisor/ds-*.conf",
+    "build/scripts/orchestrated/docker-entrypoint.sh",
+    "build/scripts/orchestrated/example-docker-entrypoint.sh",
+    "build/scripts/orchestrated/init-docker-entrypoint.sh",
+    "build/scripts/orchestrated/proxy-docker-entrypoint.sh",
+    "build/scripts/standalone/entrypoint.sh",
+]
+SPDX-FileCopyrightText = ["Ascensio System SIA", "Euro-Office contributors"]
+SPDX-License-Identifier = "AGPL-3.0-only"
+precedence = "aggregate"
