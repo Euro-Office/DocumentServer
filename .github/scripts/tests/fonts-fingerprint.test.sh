@@ -44,7 +44,18 @@ for sh in dash bash; do
   changed "font-replacements.txt added"
   rm "$www/Data/font-replacements.txt"
   changed "font-replacements.txt removed"
-  [[ "$(fp)" == "$last" ]] || { echo "FAIL ($sh): not stable"; fail=1; }
+  chmod 600 "$www/Data/custom-fonts/custom.ttf"
+  changed "permissions of a font"
+  mkdir "$www/extra"
+  echo a > "$www/extra/extra.ttf"
+  export CUSTOM_FONTS_PATH="$www/extra"
+  changed "font in CUSTOM_FONTS_PATH"
+  unset CUSTOM_FONTS_PATH
+  last="$(fp)"
+  touch -d @1000000000.1 "$www/Data/custom-fonts/custom.ttf"
+  last="$(fp)"
+  touch -d @1000000000.9 "$www/Data/custom-fonts/custom.ttf"
+  [[ "$(fp)" == "$last" ]] || { echo "FAIL ($sh): depends on fractions of a second"; fail=1; }
 done
 
 [[ $fail -eq 0 ]] && echo "OK: fonts-fingerprint"
