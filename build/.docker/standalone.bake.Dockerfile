@@ -180,4 +180,9 @@ RUN /usr/bin/documentserver-generate-allfonts.sh true && \
     . /usr/local/lib/euro-office/fonts-fingerprint.sh && \
     fonts_fingerprint ${EO_ROOT} > ${EO_ROOT}/.fonts-fingerprint
 
+# Precompress the static files and turn on nginx gzip_static, so nginx serves
+# the editor (~10 MB gzipped per cold load) with sendfile instead of
+# recompressing it on every request.
+RUN /usr/bin/documentserver-static-gzip.sh
+
 ENTRYPOINT ["/entrypoint.sh"]

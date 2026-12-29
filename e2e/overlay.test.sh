@@ -27,6 +27,7 @@ RUN set -eu; useradd -r ds; r=/var/www/euro-office/documentserver; \
     echo old > /var/www/euro-office/documentserver-example/example; \
     chmod 755 $r/server/DocService/docservice $r/server/FileConverter/bin/x2t $r/server/tools/allfontsgen; \
     chmod 644 /etc/euro-office/documentserver/default.json $r/server/FileConverter/bin/libkernel.so; \
+    for f in sdkjs/common/old.js sdkjs/common/new.js server/DocService/docservice; do echo gz > $r/$f.gz; done; \
     chown -R ds:ds $r/sdkjs; chmod -R a-w $r/sdkjs
 EOF
 
@@ -72,6 +73,8 @@ check "grep -qx new /var/www/euro-office/documentserver-example/example" &&
   ok "--file: a path next to the install folder" || bad "--file: ../documentserver-example/example not replaced"
 check "grep -qx new $r/server/FileConverter/bin/x2t && grep -qx new $r/server/FileConverter/bin/libkernel.so && [ \$(stat -c %a $r/server/FileConverter/bin/libkernel.so) = 644 ] && grep -qx old $r/server/tools/allfontsgen" &&
   ok "--by-name: same-named files replaced with their mode, others kept" || bad "--by-name: wrong files replaced"
+check "[ ! -e $r/sdkjs/common/new.js.gz ] && [ ! -e $r/server/DocService/docservice.gz ] && [ -e $r/sdkjs/common/old.js.gz ]" &&
+  ok "the .gz of a replaced file is removed, others kept" || bad "a .gz of a replaced file was kept, or another removed"
 check "[ ! -e /tmp/overlay.sh ] && [ ! -e /tmp/overlay-src ]" &&
   ok "no overlay files left in the image" || bad "overlay files left in /tmp"
 

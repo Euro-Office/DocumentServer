@@ -33,9 +33,12 @@ CHECK_WEBAPPS_DEPS = @test -d $(EO_DEV)/web-apps/build/node_modules || { echo "R
 
 # Dev-friendly cache flush: regenerate nginx cache tag and reload, without
 # the production-only api.js.tpl copy and ds:ds chown from the upstream script.
+# It also drops the .gz files the image ships (nginx gzip_static): a rebuilt
+# file must not be shadowed by its old compressed copy.
 define FLUSH_CACHE
 	@HASH=$$(date +'%Y.%m.%d-%H%M' | openssl md5 | awk '{print $$2}'); \
 	echo "set \$$cache_tag \"$$HASH\";" > /etc/nginx/includes/ds-cache.conf; \
+	find $(EO_ROOT) -xdev -type f -name '*.gz' -delete; \
 	service nginx reload
 endef
 
@@ -90,6 +93,7 @@ sdkjs:
 	npm install && \
 	CC_PLATFORM=$(CC_PLATFORM) BUILD_ROOT=$(EO_ROOT) grunt $(SDKJS_OPTS) $(CFLAGS) develop && \
 	/usr/bin/documentserver-generate-allfonts.sh
+	$(FLUSH_CACHE)
 
 ## -----------------
 ## CORE BUILD
