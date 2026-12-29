@@ -178,6 +178,6 @@ RUN /usr/bin/documentserver-generate-allfonts.sh true && \
     /usr/bin/documentserver-flush-cache.sh -r false \
       -h "$(echo "${PRODUCT_VERSION}-${BUILD_NUMBER}-${DS_VERSION_HASH}-${BUILD_COMMITS}" | md5sum | cut -c1-32)" && \
     . /usr/local/lib/euro-office/fonts-fingerprint.sh && \
-    fonts_fingerprint /var/www/${COMPANY_NAME_LOW}/Data > ${EO_ROOT}/.fonts-fingerprint
+    fonts_fingerprint ${EO_ROOT} > ${EO_ROOT}/.fonts-fingerprint
 
 ENTRYPOINT ["/entrypoint.sh"]

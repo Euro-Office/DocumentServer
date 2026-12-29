@@ -767,15 +767,15 @@ service nginx start
 # --------------------------------------------------------------------
 # The image already ships AllFonts.js, themes and the JS cache generated at
 # build time, with a cache tag pinned to the build. Regenerate only when the
-# font inputs changed (custom fonts mounted under $DATA_DIR, extra system
-# fonts): generate-allfonts then rotates the cache tag, which is what we want
+# font inputs changed (custom fonts mounted under ../Data/custom-fonts, extra
+# system fonts): generate-allfonts then rotates the cache tag, which is what we want
 # because the fonts served to browsers changed. Regenerating unconditionally
 # cost ~27 s per start and rotated the tag on every restart, forcing every
 # returning user to re-download the whole editor.
 # Delete ${EO_ROOT}/.fonts-fingerprint to force a regeneration.
 FONTS_FINGERPRINT_FILE="${EO_ROOT}/.fonts-fingerprint"
 if [ "$GENERATE_FONTS" = "true" ] && command -v /usr/bin/documentserver-generate-allfonts.sh >/dev/null 2>&1; then
-  fonts_fp_now="$(fonts_fingerprint "$DATA_DIR")"
+  fonts_fp_now="$(fonts_fingerprint "$EO_ROOT")"
   if [ "$fonts_fp_now" != "$(cat "$FONTS_FINGERPRINT_FILE" 2>/dev/null)" ]; then
     echo "[fonts] Font inputs changed; regenerating AllFonts.js, themes and JS cache"
     /usr/bin/documentserver-generate-allfonts.sh \
