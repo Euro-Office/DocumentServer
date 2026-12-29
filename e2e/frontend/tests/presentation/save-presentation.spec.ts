@@ -41,7 +41,7 @@ async function readShape(editorPage: Page, shapeNumber: number) {
 
 test.describe(
   'Presentation - add title and subtitle and save',
-  { tag: ['@presentation', '@regression'] },
+  { tag: ['@presentation', '@smoke', '@regression'] },
   () => {
     test('title and subtitle are saved and survive closing and reopening', async ({
       page,

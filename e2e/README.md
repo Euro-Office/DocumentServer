@@ -183,13 +183,37 @@ test.describe('Document - create new document', { tag: ['@document', '@smoke', '
 - Every test has exactly one area tag and `@regression` (the `@a11y` scans carry `@a11y` instead of `@regression`). Tests that also qualify for the smoke set add `@smoke`.
 - Tag every new test when you write it. Keep to the area names above: do not introduce a second spelling such as `@sheet` or `@pdf-form`.
 
-**`@smoke`** is a fast check that the basics work on a new build or image, run before the full suite.
+**`@smoke`** is the set that runs on every pull request and every build of `main`, including the nightly build, except for release preparation pull requests (`release/*`), which run the whole suite. The suite will keep growing, and running all of it on every PR would make CI slow, so smoke holds one test for each core user action of each editor. If one of them fails, the editor is broken for users, whatever else is wrong.
 
-- Qualifies: a test that opens an editor and confirms it loads, or covers the one core action of an area, such as create-new.
-- Keep it small: at most one or two smoke tests per area. A smoke test must be quick and stable, with no known flakiness and no long multi-step flow.
+The smoke set today (30 tests):
+
+| Area         | Smoke | Tests                                                                    |
+| ------------ | ----- | ------------------------------------------------------------------------ |
+| Document     | 6     | create, delete, edit, edit and reopen, open, save                        |
+| Presentation | 7     | create, delete, edit, edit and reopen, open, save, build a deck (slides) |
+| PDF form     | 6     | create, delete, edit, edit and reopen, open, save                        |
+| Spreadsheet  | 6     | create, delete, edit, edit and reopen, open, save                        |
+| Mobile       | 3     | one load check per editor                                                |
+| Visio        | 2     | open a `.vsdx` on desktop, open a `.vsdx` on mobile                      |
+
+The logic behind the selection:
+
+- Every editor gets the same core actions (document differs only in the delete test, see below), so a gap in one editor shows up at once: **create** (the create-new route), **open** an existing file, **edit** it, **save** it and **reopen** to see the edit survived, and **delete** it. Presentation, PDF form and spreadsheet use the shared delete test, which deletes an uploaded file from the file list. Document's smoke delete test is a different scenario, "deleting one document leaves the others in place", which deletes one of two files and checks the other stays (the shared test also runs for document, as `@regression` only).
+- One test per action and editor. Variants (other formats, other content, error paths) stay `@regression` only. For example, "Save Copy As" tests are not smoke.
+- Mobile only checks that each editor loads.
+- Visio is view-only and has no create-new template, so its two tests only open an uploaded file. They were smoke before this selection and are kept as they were.
+- Presentation also has "build a deck of 3 slides", because adding slides is the core action of that editor.
+
+Rules for adding to it:
+
+- Add a smoke test only for a core action that no smoke test of that editor covers yet, and update the table above in the same change.
+- A smoke test must be stable (no known flakiness) and reasonably short. Check with `--repeat-each=10` before tagging.
+- New feature tests, edge cases and bug regressions are `@regression` only.
 - Run it on every build, image or deploy.
 
-**`@regression`** is the full suite, which checks that existing behaviour has not broken. It includes every test, smoke tests too. Run it before a release, after larger changes, and in CI.
+**`@regression`** is the full suite, which checks that existing behaviour has not broken. It includes every test, smoke tests too. Run it before a release (the release workflow runs all of it) and after larger changes. Pull request and main CI runs only `@smoke`, except on `release/*` pull requests, which are the last check before a tag and run everything. `ci.yml` passes `grep: '@smoke'` to `e2e.yml` unless the PR's head branch starts with `release/`; an empty `grep` means "all tests", and `head_ref` is empty on pushes to `main`, so `main` stays on smoke.
+
+> **The nightly gate is smoke only.** The nightly build is the `chore/nightly-submodule-bump` pull request into `main`. It runs the same e2e job as every other PR, so `:nightly` and `:latest-dev` are published once the 30 smoke tests (and the upgrade check) pass. The full `@regression` suite does not gate them. It runs only on a release tag, in `release.yml`, and that run starts after the images are published, so a failure there does not stop the release. To change this, pass an empty `grep` to `e2e.yml` for the nightly build in `ci.yml`.
 
 **`@a11y`** marks the axe accessibility scans in `accessibility.spec.ts`. They only attach a violation summary per editor to the Playwright report and assert nothing yet, so `playwright.config.ts` skips them by default (`grepInvert`), in CI too. Set `E2E_A11Y=1` to run them. They will join `@regression` once per-editor baselines and assertions land.
 

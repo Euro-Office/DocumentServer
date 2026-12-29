@@ -15,7 +15,7 @@ describeStoredFileDeletion({
 
 test.describe(
   'Document - deleting one of several stored files',
-  { tag: ['@document', '@regression'] },
+  { tag: ['@document', '@smoke', '@regression'] },
   () => {
     test('deleting one document leaves the others in place', async ({ page, ownFile }) => {
       // Both named after this test, and both removed when it ends: the fixture

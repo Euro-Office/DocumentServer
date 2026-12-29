@@ -22,7 +22,7 @@ const MOBILE_EDITOR_TYPES = [
 // Remit: verify the mobile build is present and actually renders a document (the #258 class of
 // failure). Infra faults such as an unresponsive docservice channel are out of scope — the app
 // can go false-ready over a dead channel, which this smoke test deliberately does not catch.
-test.describe('Mobile editor smoke', { tag: ['@mobile', '@regression'] }, () => {
+test.describe('Mobile editor smoke', { tag: ['@mobile', '@smoke', '@regression'] }, () => {
   test.use({ viewport: { width: 414, height: 896 } });
 
   for (const editor of MOBILE_EDITOR_TYPES) {

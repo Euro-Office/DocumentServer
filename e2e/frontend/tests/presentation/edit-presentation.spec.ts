@@ -34,7 +34,7 @@ async function typeIntoShape(editorPage: Page, shapeNumber: number, text: string
 
 test.describe(
   'Presentation editor - editing a stored file',
-  { tag: ['@presentation', '@regression'] },
+  { tag: ['@presentation', '@smoke', '@regression'] },
   () => {
     // Editor state only; persistence is the next test. See edit-document.spec.ts.
     test('type a title into a presentation reopened from the file list', async ({ ownFile }) => {

@@ -15,47 +15,51 @@ const TEXT = 'Euro-Office e2e edit test';
 // gesture has to be proven against that surface too. See edit-document.spec.ts
 // for why persistence is asserted against storage rather than a reload.
 
-test.describe('PDF form editor - editing a stored file', { tag: ['@pdf', '@regression'] }, () => {
-  // Editor state only; persistence is the next test. See edit-document.spec.ts.
-  test('type text into a PDF form reopened from the file list', async ({ ownFile }) => {
-    const { fileName, editorPage, frame } = await ownFile.open('pdf');
+test.describe(
+  'PDF form editor - editing a stored file',
+  { tag: ['@pdf', '@smoke', '@regression'] },
+  () => {
+    // Editor state only; persistence is the next test. See edit-document.spec.ts.
+    test('type text into a PDF form reopened from the file list', async ({ ownFile }) => {
+      const { fileName, editorPage, frame } = await ownFile.open('pdf');
 
-    await test.step('the editor opened our stored file', async () => {
-      expect(new URL(editorPage.url()).searchParams.get('fileName')).toBe(fileName);
-      expect(await readDocumentText(editorPage)).toBe('');
+      await test.step('the editor opened our stored file', async () => {
+        expect(new URL(editorPage.url()).searchParams.get('fileName')).toBe(fileName);
+        expect(await readDocumentText(editorPage)).toBe('');
+      });
+
+      await test.step('typed text reaches the form', async () => {
+        await editorPage.keyboard.type(TEXT);
+        expect(await readDocumentText(editorPage)).toBe(TEXT);
+        await expect(undoButton(frame)).not.toHaveClass(/disabled/);
+      });
     });
 
-    await test.step('typed text reaches the form', async () => {
-      await editorPage.keyboard.type(TEXT);
-      expect(await readDocumentText(editorPage)).toBe(TEXT);
-      await expect(undoButton(frame)).not.toHaveClass(/disabled/);
+    test('an edit survives closing and reopening the PDF form', async ({ page, ownFile }) => {
+      // Sized from the step timeouts inside, not the run time; see
+      // edit-document.spec.ts.
+      test.setTimeout(360_000);
+      const { editorPage } = await ownFile.open('pdf');
+      const before = await downloadStoredFile(page, editorPage.url());
+
+      const saved = await test.step('edit the stored PDF form and close it', async () => {
+        await editorPage.keyboard.type(TEXT);
+        expect(await readDocumentText(editorPage)).toBe(TEXT);
+
+        await editorPage.keyboard.press('Control+s');
+        // The title loses its "*" when the editor finishes its own save step.
+        // That is a browser-side flag, not a server acknowledgement, so it is a
+        // step along the way and never the assertion.
+        await expect(editorPage).not.toHaveTitle(/^\*/, { timeout: DOCUMENT_SAVED });
+        return saveAndReopen(page, editorPage, before);
+      });
+
+      await test.step('reopening shows the edited content', async () => {
+        await expect(async () => {
+          await saved.frame.locator('#editor_sdk').click();
+          expect(await readDocumentText(saved.editorPage)).toBe(TEXT);
+        }).toPass({ timeout: EDITOR_CONTENT_READ });
+      });
     });
-  });
-
-  test('an edit survives closing and reopening the PDF form', async ({ page, ownFile }) => {
-    // Sized from the step timeouts inside, not the run time; see
-    // edit-document.spec.ts.
-    test.setTimeout(360_000);
-    const { editorPage } = await ownFile.open('pdf');
-    const before = await downloadStoredFile(page, editorPage.url());
-
-    const saved = await test.step('edit the stored PDF form and close it', async () => {
-      await editorPage.keyboard.type(TEXT);
-      expect(await readDocumentText(editorPage)).toBe(TEXT);
-
-      await editorPage.keyboard.press('Control+s');
-      // The title loses its "*" when the editor finishes its own save step.
-      // That is a browser-side flag, not a server acknowledgement, so it is a
-      // step along the way and never the assertion.
-      await expect(editorPage).not.toHaveTitle(/^\*/, { timeout: DOCUMENT_SAVED });
-      return saveAndReopen(page, editorPage, before);
-    });
-
-    await test.step('reopening shows the edited content', async () => {
-      await expect(async () => {
-        await saved.frame.locator('#editor_sdk').click();
-        expect(await readDocumentText(saved.editorPage)).toBe(TEXT);
-      }).toPass({ timeout: EDITOR_CONTENT_READ });
-    });
-  });
-});
+  },
+);

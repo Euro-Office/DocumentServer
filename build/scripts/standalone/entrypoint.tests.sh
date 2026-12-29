@@ -256,8 +256,8 @@ if [[ $SERVICE_START == true ]]; then
   # PLUGINS_UPDATE_ON_START, PLUGINS_INSTALL passed through, update first.
   cat >"$TMP_DIR/bin/documentserver-pluginsmanager.sh" <<'EOF'
 #!/bin/sh
-{ printf 'pluginsmanager'; printf ' [%s]' "$@"; echo
-} >>"$ENTRYPOINT_CALLS"
+# One write per call: the hand-off logs to the same file at the same time
+printf 'pluginsmanager%s\n' "$(printf ' [%s]' "$@")" >>"$ENTRYPOINT_CALLS"
 EOF
   chmod +x "$TMP_DIR/bin/documentserver-pluginsmanager.sh"
   check_plugins() {

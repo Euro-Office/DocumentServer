@@ -10,6 +10,7 @@ describeOpeningStoredFixture({
   noun: 'document',
   ext: 'docx',
   tag: '@document',
+  smoke: true,
   rowClass: 'word',
   urlExt: /\.docx/,
   assertEditorApp: expectEditorBundle(/documenteditor/),

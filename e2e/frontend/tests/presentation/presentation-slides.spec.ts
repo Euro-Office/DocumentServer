@@ -11,7 +11,7 @@ const slideCount = (p: import('@playwright/test').Page) =>
 
 test.describe(
   'Presentation editor - building a deck',
-  { tag: ['@presentation', '@regression'] },
+  { tag: ['@presentation', '@smoke', '@regression'] },
   () => {
     test('create a deck of 3 slides', async ({ ownFile }) => {
       const { editorPage, frame } = await ownFile.open('pptx');
