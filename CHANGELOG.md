@@ -1,5 +1,40 @@
 # Changelog
 
+## v9.3.10
+
+### Bug fixes
+
+* server: docservice: authorize the open download only for the url the opening token signed by chrip in [server#112](https://github.com/Euro-Office/server/pull/112)
+* server: docservice: reconnect and Document Builder token fixes for 9.3.10 by chrip in [server#137](https://github.com/Euro-Office/server/pull/137)
+* server: start when default.json predates newer config keys by juliusknorr in [server#141](https://github.com/Euro-Office/server/pull/141)
+* web-apps: l10n: sync translations from main to stable-9.3 by juliusknorr in [web-apps#561](https://github.com/Euro-Office/web-apps/pull/561)
+* sdkjs: cell: load a spreadsheet's custom functions only after its macros were allowed by chrip in [sdkjs#402](https://github.com/Euro-Office/sdkjs/pull/402)
+* core: doctrenderer: check script paths against the job folder on a server by chrip in [core#621](https://github.com/Euro-Office/core/pull/621)
+* core: xmlsec: keep generated certificate serials readable and leave the serial alone in GetNumber by backportbot[bot] in [core#623](https://github.com/Euro-Office/core/pull/623)
+* core: svg: draw pictures made only of `<use>` elements at a valid size by chrip in [core#627](https://github.com/Euro-Office/core/pull/627)
+* core: font subsetting for PDF output and Document Builder checks for 9.3.10 by chrip in [core#628](https://github.com/Euro-Office/core/pull/628)
+* document-server-package: packaging: keep root off the files of the ds account, for 9.3.10 by chrip in [document-server-package#52](https://github.com/Euro-Office/document-server-package/pull/52)
+
+### Other changes
+
+* DocumentServer: ci: take Linux runners from the runner tier variables by juliusknorr in [DocumentServer#693](https://github.com/Euro-Office/DocumentServer/pull/693)
+* DocumentServer: build(docker): retry the apt steps when a mirror server lags behind by backportbot[bot] in [DocumentServer#691](https://github.com/Euro-Office/DocumentServer/pull/691)
+* server: build(docker): retry the apt steps and DocService's npm install by DmySyz in [server#135](https://github.com/Euro-Office/server/pull/135)
+* server: ci(e2e): find the install folder by its exact path by DmySyz in [server#138](https://github.com/Euro-Office/server/pull/138)
+* sdkjs: build(docker): retry the apt steps when a mirror server lags behind by backportbot[bot] in [sdkjs#403](https://github.com/Euro-Office/sdkjs/pull/403)
+* core: build(docker): retry the apt steps when a mirror server lags behind by DmySyz in [core#624](https://github.com/Euro-Office/core/pull/624)
+* document-server-integration: build(docker): retry the apt steps when a mirror server lags behind by backportbot[bot] in [document-server-integration#37](https://github.com/Euro-Office/document-server-integration/pull/37)
+
+### Compare to v9.3.9
+
+* DocumentServer: <https://github.com/Euro-Office/DocumentServer/compare/c384e055684b...46835e09179a>
+* server: <https://github.com/Euro-Office/server/compare/9dacedcbf0e7...540928f66862>
+* web-apps: <https://github.com/Euro-Office/web-apps/compare/322de7741310...b5346953a641>
+* sdkjs: <https://github.com/Euro-Office/sdkjs/compare/6b7a31de1630...b1c27ea57005>
+* core: <https://github.com/Euro-Office/core/compare/9bb7005e7832...890992c74a24>
+* document-server-integration: <https://github.com/Euro-Office/document-server-integration/compare/9261399c935f...558d2fa9fc69>
+* document-server-package: <https://github.com/Euro-Office/document-server-package/compare/a8c17f495b03...45d45807c7c9>
+
 ## v9.3.9
 
 ### Features
