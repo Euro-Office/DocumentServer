@@ -11,4 +11,5 @@ describeStoredFileDeletion({
   ext: 'pdf',
   rowClass: 'pdf',
   tag: '@pdf',
+  smoke: true,
 });

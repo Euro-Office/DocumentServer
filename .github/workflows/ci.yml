@@ -76,7 +76,7 @@ jobs:
   # build: full matrix, published as :nightly and :latest-dev once e2e and
   # the upgrade check pass. Pushes to main only build and test.
   plan:
-    runs-on: ${{ github.event.repository.private && 'self-hosted' || 'ubuntu-latest' }}
+    runs-on: ${{ github.event.repository.private && 'self-hosted' || github.event.pull_request.head.repo.fork && 'ubuntu-26.04' || fromJSON(vars.RUNNER_LOW || '"ubuntu-latest"') }}
     permissions:
       pull-requests: read
     outputs:
@@ -126,7 +126,7 @@ jobs:
   # newest one per leg is restored. Deletes the others of this ref, or the
   # caches outgrow their limit and GitHub evicts the ones still in use.
   prune-ccache:
-    runs-on: ${{ github.event.repository.private && 'self-hosted' || 'ubuntu-latest' }}
+    runs-on: ${{ github.event.repository.private && 'self-hosted' || github.event.pull_request.head.repo.fork && 'ubuntu-26.04' || fromJSON(vars.RUNNER_LOW || '"ubuntu-latest"') }}
     needs: build
     if: always()
     permissions:
@@ -148,7 +148,7 @@ jobs:
   # Points release/v* PRs (opened by Euro-Office/release) to the test build.
   # Edits its previous comment on re-runs instead of adding a new one.
   pr-comment:
-    runs-on: ${{ github.event.repository.private && 'self-hosted' || 'ubuntu-latest' }}
+    runs-on: ${{ github.event.repository.private && 'self-hosted' || github.event.pull_request.head.repo.fork && 'ubuntu-26.04' || fromJSON(vars.RUNNER_LOW || '"ubuntu-latest"') }}
     needs: build
     if: |
       github.event_name == 'pull_request' &&
@@ -179,7 +179,7 @@ jobs:
   # upgrade check. A failed nightly keeps the previous multi-arch tags; the
   # nightly-<arch> and latest-dev-<arch> tags are pushed by the build itself.
   publish-nightly-images:
-    runs-on: ${{ github.event.repository.private && 'self-hosted' || 'ubuntu-latest' }}
+    runs-on: ${{ github.event.repository.private && 'self-hosted' || github.event.pull_request.head.repo.fork && 'ubuntu-26.04' || fromJSON(vars.RUNNER_MEDIUM || '"ubuntu-latest"') }}
     needs: [plan, build, e2e, upgrade]
     if: |
       !cancelled() &&
@@ -247,6 +247,7 @@ jobs:
     uses: $/.github/workflows/e2e.yml
     with:
       image: ${{ needs.build.outputs.e2e_image }}
+      grep: ${{ !startsWith(github.head_ref, 'release/') && '@smoke' || '' }}
 
   # Upgrade path: boot the last released image against persistent volumes, then
   # boot the image built here on those same volumes. The e2e job only ever sees
@@ -258,7 +259,7 @@ jobs:
   # :latest to the image under test by then, so there would be nothing to
   # upgrade from. PR and main builds are where :latest is genuinely the previous release.
   upgrade:
-    runs-on: ${{ github.event.repository.private && 'self-hosted' || 'ubuntu-latest' }}
+    runs-on: ${{ github.event.repository.private && 'self-hosted' || github.event.pull_request.head.repo.fork && 'ubuntu-26.04' || fromJSON(vars.RUNNER_MEDIUM || '"ubuntu-latest"') }}
     needs: build
     if: |
       !cancelled() &&
@@ -360,10 +361,101 @@ jobs:
           docker rm -f "$CONTAINER-old" "$CONTAINER-new" >/dev/null 2>&1 || true
           docker volume rm -f "$VOLUME_DB" "$VOLUME_DATA" "$VOLUME_LIB" >/dev/null 2>&1 || true
 
+  # Smoke tests of the published artifacts (Euro-Office/smoke). Report-only
+  # for now: none of these is in ci-result's needs, so a failure shows as a
+  # red check but never blocks a merge. They run one after another, the
+  # shared runners are small. All jobs run the same smoke release: bump
+  # every `uses:` pin and SMOKE_REF together (Renovate bumps the pins).
+  # The image this pull request just pushed for e2e, same condition as e2e.
+  smoke-pr-image:
+    needs: build
+    if: |
+      !cancelled() &&
+      needs.build.result == 'success' &&
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read
+      packages: read
+    uses: Euro-Office/smoke/.github/workflows/smoke.yml@f14ad09d2c8c06434eecadc5eeca68d12474cc65 # v0.3.0
+    with:
+      target: image
+      artifact: ${{ needs.build.outputs.e2e_image }}
+
+  # The packages of release/* PRs and manual runs on every distro, as a check
+  # before a release (see the upload in build.yml). The nightly images and the
+  # packages of the nightly run in Euro-Office/smoke's daily run instead, which
+  # downloads them from here. The distros come from smoke's distros.json at
+  # the pinned commit, so both repos test the same list.
+  smoke-distros:
+    needs: build
+    if: |
+      !cancelled() &&
+      needs.build.result == 'success' &&
+      (github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'release/'))
+    runs-on: ${{ github.event.repository.private && 'self-hosted' || github.event.pull_request.head.repo.fork && 'ubuntu-26.04' || fromJSON(vars.RUNNER_LOW || '"ubuntu-latest"') }}
+    permissions: {}
+    outputs:
+      amd64: ${{ steps.list.outputs.amd64 }}
+      arm64: ${{ steps.list.outputs.arm64 }}
+    steps:
+      - name: Read distros.json of Euro-Office/smoke
+        id: list
+        env:
+          SMOKE_REF: v0.3.0
+        run: |
+          distros=$(curl -fsSL --retry 3 "https://raw.githubusercontent.com/Euro-Office/smoke/$SMOKE_REF/distros.json")
+          {
+            echo "amd64=$(jq -c '[.[] | select(.arch == "amd64")]' <<<"$distros")"
+            echo "arm64=$(jq -c '[.[] | select(.arch == "arm64")]' <<<"$distros")"
+          } >> "$GITHUB_OUTPUT"
+
+  # One distro at a time on the shared amd64 runners.
+  smoke-package-amd64:
+    name: smoke-package-amd64 (${{ matrix.tier }} ${{ matrix.distro }})
+    needs: [smoke-distros, smoke-pr-image]
+    if: ${{ !cancelled() && needs.smoke-distros.result == 'success' }}
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include: ${{ fromJSON(needs.smoke-distros.outputs.amd64) }}
+    permissions:
+      contents: read
+      packages: read
+    uses: Euro-Office/smoke/.github/workflows/smoke.yml@f14ad09d2c8c06434eecadc5eeca68d12474cc65 # v0.3.0
+    with:
+      target: package
+      artifact-name: packages-${{ matrix.arch }}
+      artifact: '*.${{ matrix.type }}'
+      distro: ${{ matrix.distro }}
+      arch: ${{ matrix.arch }}
+
+  # GitHub's arm64 runners, a few at once.
+  smoke-package-arm64:
+    name: smoke-package-arm64 (${{ matrix.tier }} ${{ matrix.distro }})
+    needs: smoke-distros
+    if: ${{ !cancelled() && needs.smoke-distros.result == 'success' }}
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include: ${{ fromJSON(needs.smoke-distros.outputs.arm64) }}
+    permissions:
+      contents: read
+      packages: read
+    uses: Euro-Office/smoke/.github/workflows/smoke.yml@f14ad09d2c8c06434eecadc5eeca68d12474cc65 # v0.3.0
+    with:
+      target: package
+      artifact-name: packages-${{ matrix.arch }}
+      artifact: '*.${{ matrix.type }}'
+      distro: ${{ matrix.distro }}
+      arch: ${{ matrix.arch }}
+
   # The one build check for branch protection: the build matrix differs
   # between PRs and full builds, so its per-leg checks cannot be required.
   ci-result:
-    runs-on: ${{ github.event.repository.private && 'self-hosted' || 'ubuntu-latest' }}
+    runs-on: ${{ github.event.repository.private && 'self-hosted' || github.event.pull_request.head.repo.fork && 'ubuntu-26.04' || fromJSON(vars.RUNNER_LOW || '"ubuntu-latest"') }}
     needs: [build, publish-nightly-images, e2e, upgrade]
     if: ${{ !cancelled() }}
     permissions: {}

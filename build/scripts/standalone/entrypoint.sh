@@ -37,9 +37,12 @@ BOOL_HELPER="${BOOL_HELPER:-$(dirname "$0")/../lib/bool.sh}"
 LOG_DIRS_HELPER="${LOG_DIRS_HELPER:-$(dirname "$0")/../lib/log-dirs.sh}"
 [ -r "$LOG_DIRS_HELPER" ] || LOG_DIRS_HELPER=/usr/local/lib/euro-office/log-dirs.sh
 . "$LOG_DIRS_HELPER"
+FONTS_FINGERPRINT_HELPER="${FONTS_FINGERPRINT_HELPER:-$(dirname "$0")/../lib/fonts-fingerprint.sh}"
+[ -r "$FONTS_FINGERPRINT_HELPER" ] || FONTS_FINGERPRINT_HELPER=/usr/local/lib/euro-office/fonts-fingerprint.sh
+. "$FONTS_FINGERPRINT_HELPER"
 require_bool JWT_ENABLED JWT_ENABLED_INBOX JWT_ENABLED_OUTBOX
 normalize_bool JWT_IN_BODY \
-  WOPI_ENABLED PLUGINS_ENABLED METRICS_ENABLED GENERATE_FONTS \
+  WOPI_ENABLED PLUGINS_ENABLED PLUGINS_UPDATE_ON_START METRICS_ENABLED GENERATE_FONTS \
   NGINX_ACCESS_LOG ONLYOFFICE_HTTPS_HSTS_ENABLED \
   USE_UNAUTHORIZED_STORAGE ALLOW_PRIVATE_IP_ADDRESS ALLOW_META_IP_ADDRESS \
   ADMINPANEL_ENABLED EXAMPLE_ENABLED
@@ -132,6 +135,8 @@ REDIS_TOPOLOGY_CONFIGURED=false
 
 WOPI_ENABLED="${WOPI_ENABLED:-false}"
 PLUGINS_ENABLED="${PLUGINS_ENABLED:-true}"
+PLUGINS_UPDATE_ON_START="${PLUGINS_UPDATE_ON_START:-false}"
+PLUGINS_INSTALL="${PLUGINS_INSTALL:-}"
 METRICS_ENABLED="${METRICS_ENABLED:-false}"
 METRICS_HOST="${METRICS_HOST:-localhost}"
 METRICS_PORT="${METRICS_PORT:-8125}"
@@ -760,15 +765,39 @@ service nginx start
 # --------------------------------------------------------------------
 # Fonts + plugins (background where appropriate).
 # --------------------------------------------------------------------
+# The image already ships AllFonts.js, themes and the JS cache generated at
+# build time, with a cache tag pinned to the build. Regenerate only when the
+# font inputs changed (custom fonts mounted under ../Data/custom-fonts, extra
+# system fonts): generate-allfonts then rotates the cache tag, which is what we want
+# because the fonts served to browsers changed. Regenerating unconditionally
+# cost ~27 s per start and rotated the tag on every restart, forcing every
+# returning user to re-download the whole editor.
+# Delete ${EO_ROOT}/.fonts-fingerprint to force a regeneration.
+FONTS_FINGERPRINT_FILE="${EO_ROOT}/.fonts-fingerprint"
 if [ "$GENERATE_FONTS" = "true" ] && command -v /usr/bin/documentserver-generate-allfonts.sh >/dev/null 2>&1; then
-  /usr/bin/documentserver-generate-allfonts.sh
+  fonts_fp_now="$(fonts_fingerprint "$EO_ROOT")"
+  if [ "$fonts_fp_now" != "$(cat "$FONTS_FINGERPRINT_FILE" 2>/dev/null)" ]; then
+    echo "[fonts] Font inputs changed; regenerating AllFonts.js, themes and JS cache"
+    /usr/bin/documentserver-generate-allfonts.sh \
+      && echo "$fonts_fp_now" > "$FONTS_FINGERPRINT_FILE"
+  fi
 fi
 
+# The image ships the bundled plugins. Store updates are opt-in, PLUGINS_INSTALL
+# adds plugins by store name, .plugin URL or path. Both need the plugin store.
+PLUGIN_LIST="${EO_ROOT}/sdkjs-plugins/plugin-list-default.json"
 if [ "$PLUGINS_ENABLED" = "true" ] && command -v documentserver-pluginsmanager.sh >/dev/null 2>&1 \
-   && [ -f "${EO_ROOT}/sdkjs-plugins/plugin-list-default.json" ]; then
+   && { { [ "$PLUGINS_UPDATE_ON_START" = "true" ] && [ -f "$PLUGIN_LIST" ]; } || [ -n "$PLUGINS_INSTALL" ]; }; then
+  # One run after the other: pluginsmanager unpacks into a fixed temporary directory
   (
-    documentserver-pluginsmanager.sh -r false \
-      --update="${EO_ROOT}/sdkjs-plugins/plugin-list-default.json" >/dev/null
+    if [ "$PLUGINS_UPDATE_ON_START" = "true" ] && [ -f "$PLUGIN_LIST" ]; then
+      documentserver-pluginsmanager.sh -r false --update="$PLUGIN_LIST" >/dev/null
+    fi
+    if [ -n "$PLUGINS_INSTALL" ]; then
+      documentserver-pluginsmanager.sh -r false --install="$PLUGINS_INSTALL" >/dev/null
+    fi
+    # The start no longer rotates the cache tag by itself: do it when plugin files may have changed.
+    documentserver-flush-cache.sh >/dev/null 2>&1 || true
     echo "[pluginsmanager] Plugins initialization finished"
   ) &
 fi

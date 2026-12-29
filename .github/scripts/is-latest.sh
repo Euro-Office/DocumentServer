@@ -14,6 +14,9 @@ tag="$1"
 stable='^v[0-9]+\.[0-9]+\.[0-9]+(-[1-9][0-9]*)?$'
 
 if [[ ! "$tag" =~ $stable ]]; then
+  # Read stdin anyway: exiting while the writer is still busy kills it with
+  # SIGPIPE, which fails the caller's pipefail pipeline.
+  cat >/dev/null
   echo false
   exit 0
 fi

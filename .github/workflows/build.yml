@@ -54,7 +54,7 @@ env:
 
 jobs:
   scope:
-    runs-on: ${{ github.event.repository.private && 'self-hosted' || 'ubuntu-latest' }}
+    runs-on: ${{ github.event.repository.private && 'self-hosted' || github.event.pull_request.head.repo.fork && 'ubuntu-26.04' || fromJSON(vars.RUNNER_LOW || '"ubuntu-latest"') }}
     permissions: {}
     outputs:
       matrix: ${{ steps.scope.outputs.matrix }}
@@ -124,7 +124,7 @@ jobs:
   # The committed MODIFICATIONS.txt of this repository (.) and each submodule
   # is only a note; every build ships the full records of the pinned commits.
   licence-records:
-    runs-on: ${{ github.event.repository.private && 'self-hosted' || 'ubuntu-latest' }}
+    runs-on: ${{ github.event.repository.private && 'self-hosted' || github.event.pull_request.head.repo.fork && 'ubuntu-26.04' || fromJSON(vars.RUNNER_LOW || '"ubuntu-latest"') }}
     permissions:
       contents: read
     steps:
@@ -150,7 +150,7 @@ jobs:
       nightly: ${{ inputs.nightly }}
 
   build:
-    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || github.event.repository.private && 'self-hosted' || 'ubuntu-latest' }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || github.event.repository.private && 'self-hosted' || github.event.pull_request.head.repo.fork && 'ubuntu-26.04' || fromJSON(vars.RUNNER_LARGE || '"ubuntu-26.04"') }}
     needs: [scope, wait-for-core, licence-records]
     outputs:
       # Identical in every matrix leg (depends on the ref only), so it does
@@ -605,10 +605,12 @@ jobs:
           if-no-files-found: warn
           retention-days: ${{ startsWith(github.ref, 'refs/tags/') && 90 || 14 }}
 
-      # Lets a release/v* PR or a manual dispatch be tried out before tagging;
-      # on tags publish-euro-office-release attaches them to the release.
+      # Lets a release/v* PR or a manual dispatch be tried out before tagging,
+      # and Euro-Office/smoke's daily run test the nightly's packages (kept two
+      # days, as the nightly start time varies); on tags
+      # publish-euro-office-release attaches them to the release.
       - name: Upload packages as artifact (euro-office)
-        if: matrix.brand.name == 'euro-office' && (github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'release/') || startsWith(github.ref, 'refs/tags/'))
+        if: matrix.brand.name == 'euro-office' && (inputs.nightly || github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'release/') || startsWith(github.ref, 'refs/tags/'))
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages-${{ matrix.arch }}
@@ -616,4 +618,4 @@ jobs:
             build/deploy/packages/*.deb
             build/deploy/packages/*.rpm
           if-no-files-found: error
-          retention-days: 7
+          retention-days: ${{ inputs.nightly && 2 || 7 }}

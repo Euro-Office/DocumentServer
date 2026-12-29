@@ -51,17 +51,24 @@ RUN groupadd -r -g 103 redis    && useradd -r -u 101 -g redis    -d /var/lib/red
     groupadd -r -g 107 ds       && useradd -r -u 105 -g ds       -d ${EO_ROOT}          -s /usr/sbin/nologin ds
 
 ARG OS_UPDATE_STAMP
-RUN apt-get update && \
-    apt-get upgrade -yq && \
-    ACCEPT_EULA=Y apt-get install -yq --no-install-recommends \
-        postgresql postgresql-client redis-server rabbitmq-server \
-        nginx sudo nginx-extras supervisor jq util-linux \
-        netcat-openbsd xxd openssl tini && \
-    apt-get install -yq \
-        adduser ca-certificates certbot coreutils curl libasound2t64 \
-        libcairo2 libcurl4t64 libcurl3t64-gnutls libgtk-3-0t64 libstdc++6 \
-        libxml2 libxss1 libxtst6 logrotate ttf-mscorefonts-installer xvfb \
-        zlib1g && \
+# apt doesn't retry a 404 or a size mismatch, which a mirror server that lags
+# behind the index gives for a while: try again on a fresh index
+RUN for attempt in 1 2 3 4 5; do \
+        apt-get update && \
+        apt-get upgrade -yq && \
+        ACCEPT_EULA=Y apt-get install -yq --no-install-recommends \
+            postgresql postgresql-client redis-server rabbitmq-server \
+            nginx sudo nginx-extras supervisor jq util-linux \
+            netcat-openbsd xxd openssl tini && \
+        apt-get install -yq \
+            adduser ca-certificates certbot coreutils curl libasound2t64 \
+            libcairo2 libcurl4t64 libcurl3t64-gnutls libgtk-3-0t64 libstdc++6 \
+            libxml2 libxss1 libxtst6 logrotate ttf-mscorefonts-installer xvfb \
+            zlib1g && \
+        break; \
+        [ "$attempt" -lt 5 ] || exit 1; \
+        sleep 60; \
+    done && \
     rm -rf /var/lib/apt/lists/*
 
 # Create the 'ds' user that is required by OnlyOffice scripts
@@ -95,6 +102,10 @@ RUN apt-get update && \
 # The package's Ubuntu dependencies come from the daily-cached layer above, so
 # this per-commit layer normally needs no apt mirror. apt-get update only runs
 # when that list falls behind document-server-package/deb/template/control.m4.
+#
+# DS_PLUGIN_INSTALLATION=false skips the postinst plugin download from the
+# plugin store: the image ships the bundled plugins. The entrypoint updates
+# them at start only with PLUGINS_UPDATE_ON_START=true.
 ARG TARGETARCH
 RUN --mount=type=bind,from=packages,target=/mnt/packages \
     (pg_createcluster 16 main || true) && \
@@ -112,9 +123,9 @@ RUN --mount=type=bind,from=packages,target=/mnt/packages \
     echo "${COMPANY_NAME_LOW}-${PRODUCT_NAME_LOW} ds/db-pwd password eurooffice" | debconf-set-selections && \
     echo "${COMPANY_NAME_LOW}-${PRODUCT_NAME_LOW} ds/db-name string eurooffice" | debconf-set-selections && \
     DEB=/mnt/packages/${COMPANY_NAME_LOW}-${PRODUCT_NAME_LOW}_${PRODUCT_VERSION}-${BUILD_NUMBER}_${TARGETARCH}.deb && \
-    (DS_DOCKER_INSTALLATION=true apt-get install -yq "$DEB" || \
+    (DS_DOCKER_INSTALLATION=true DS_PLUGIN_INSTALLATION=false apt-get install -yq "$DEB" || \
      (echo "WARNING: .deb dependencies missing from the cached layer, see control.m4" >&2 && \
-      apt-get update && DS_DOCKER_INSTALLATION=true apt-get install -yq "$DEB")) && \
+      apt-get update && DS_DOCKER_INSTALLATION=true DS_PLUGIN_INSTALLATION=false apt-get install -yq "$DEB")) && \
     (runuser -u rabbitmq -- rabbitmqctl shutdown || true) && \
     service postgresql stop && \
     rm -rf /var/lib/rabbitmq/mnesia /var/lib/apt/lists/* /tmp/*
@@ -128,7 +139,7 @@ RUN --mount=type=bind,from=packages,target=/mnt/packages \
 COPY build/configs/standalone/supervisor/ /etc/supervisor/conf.d/
 COPY --chmod=755 build/scripts/standalone/entrypoint.sh /entrypoint.sh
 COPY --chmod=755 build/scripts/redis-topology.sh /usr/local/lib/euro-office/redis-topology.sh
-COPY build/scripts/lib/bool.sh build/scripts/lib/log-dirs.sh /usr/local/lib/euro-office/
+COPY build/scripts/lib/bool.sh build/scripts/lib/log-dirs.sh build/scripts/lib/fonts-fingerprint.sh /usr/local/lib/euro-office/
 
 # Give the 'ds' service user a writable HOME. supervisord runs as root and does
 # not reset HOME when dropping to user=ds, so without this the node services
@@ -145,6 +156,28 @@ RUN mkdir -p /home/ds && chown ds:ds /home/ds
 #RUN mkdir -p /var/lib/${COMPANY_NAME_LOW} #&& \
 #    chown -R ds:ds /var/www/${COMPANY_NAME_LOW} /var/lib/${COMPANY_NAME_LOW} /var/log/${COMPANY_NAME_LOW}
 
-RUN /usr/bin/documentserver-flush-cache.sh -r false
+# Generate AllFonts.js, font thumbnails, presentation themes and the x2t JS
+# cache at build time (as the cluster image does) instead of on every
+# container start, and pin the static cache tag to this build.
+#
+# Before, entrypoint.sh regenerated all of this on every start, which took
+# ~27 s (24 s of it allthemesgen), and documentserver-generate-allfonts.sh then
+# rotated the nginx cache tag to md5(date to the minute). Every restart thus
+# changed the /<version>-<hash>/ prefix of all static URLs, and every returning
+# user re-downloaded the whole editor (~9.5 MB, ~1 s of nginx gzip CPU each).
+#
+# The tag only depends on the build, so it changes with every published build
+# and stays put across restarts and container re-creation. Explicit rotations
+# (pluginsmanager, AdminPanel font upload, manual flush-cache) are unchanged.
+#
+# The fingerprint of the font inputs lets entrypoint.sh regenerate (and rotate
+# the tag) only when custom or system fonts actually change.
+ARG DS_VERSION_HASH
+ARG BUILD_COMMITS
+RUN /usr/bin/documentserver-generate-allfonts.sh true && \
+    /usr/bin/documentserver-flush-cache.sh -r false \
+      -h "$(echo "${PRODUCT_VERSION}-${BUILD_NUMBER}-${DS_VERSION_HASH}-${BUILD_COMMITS}" | md5sum | cut -c1-32)" && \
+    . /usr/local/lib/euro-office/fonts-fingerprint.sh && \
+    fonts_fingerprint ${EO_ROOT} > ${EO_ROOT}/.fonts-fingerprint
 
 ENTRYPOINT ["/entrypoint.sh"]

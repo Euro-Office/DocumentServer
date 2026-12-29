@@ -30,5 +30,13 @@ check v9.4.0-rc.1 "v9.3.9 v9.4.0-rc.1"                 false
 check v9.3.9      "v9.3.9 v9.3.10-hotfix.1"            true
 check v9.3.9      ""                                   true
 
+# release.yml pipes `gh api` into the script, which is still waiting on the
+# network when a prerelease is decided: the writer must not get SIGPIPE.
+got="$({ sleep 1; echo v9.3.9; } | "$script" v9.4.0-rc.1)" || got="exit $?"
+if [[ "$got" != false ]]; then
+  echo "FAIL: v9.4.0-rc.1 from a slow writer: got $got, want false"
+  fail=1
+fi
+
 [[ $fail -eq 0 ]] && echo "is-latest: all tests passed"
 exit "$fail"
