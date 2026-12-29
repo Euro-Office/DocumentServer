@@ -830,6 +830,10 @@ app always requires JWT, so this is what lets documents actually open. These are
 test servers — **do not expose them publicly**. Override the image with `EO_IMAGE=…`
 (must be a `-dev` image; the production `:latest` lacks the build toolchain).
 
+The file converter runs 2 workers (`EO_CONVERTER_WORKERS`, default `2`). The image
+default is one worker per CPU, about 150 MB each, which on a large host costs several GB
+per instance. Raise it when a test needs more parallel conversions.
+
 To create and open a document, use the example app's **Create new → Document** (which
 hits `editor?fileExt=docx`). Opening `editor?fileName=new.docx` directly will fail —
 that form expects an already-existing file.

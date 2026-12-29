@@ -23,6 +23,9 @@ EO_IMAGE="${EO_IMAGE:-ghcr.io/euro-office/documentserver:latest-dev}"
 # enabled, so the document server must sign its requests with the same secret —
 # otherwise /download is rejected (403) and documents won't open. Override via env.
 EO_JWT_SECRET="${EO_JWT_SECRET:-euro-office-dev-jwt-secret-key-2026}"
+# The converter otherwise forks one worker per CPU (~150 MB each), several GB per
+# instance on a large host. A test server needs a couple. Override via env.
+EO_CONVERTER_WORKERS="${EO_CONVERTER_WORKERS:-2}"
 LABEL="eo.test=1"
 PREFIX="eo-"
 
@@ -67,6 +70,8 @@ cmd_up() {
   require_name "$name" "usage: eo.sh up [--force] <name> [port]"
   valid_name "$name" || die "invalid name '$name' (allowed: letters, digits, '_', '.', '-')"
   [ -z "$port" ] || [[ "$port" =~ ^[0-9]+$ ]] || die "port must be numeric, got '$port'"
+  [[ "$EO_CONVERTER_WORKERS" =~ ^[1-9][0-9]*$ ]] \
+    || die "EO_CONVERTER_WORKERS must be a positive integer, got '$EO_CONVERTER_WORKERS'"
   local container; container="$(cname "$name")"
 
   if docker inspect "$container" >/dev/null 2>&1; then
@@ -101,6 +106,7 @@ cmd_up() {
     -e THEME=euro-office \
     -e NGINX_CLIENT_MAX_BODY_SIZE=500m \
     -e MAX_FILE_SIZE=524288000 \
+    -e NODE_CONFIG="{\"FileConverter\":{\"converter\":{\"workercount\":$EO_CONVERTER_WORKERS}}}" \
     -v "$root:/develop" \
     -v "$SCRIPT_DIR/setup/Makefile:/Makefile" \
     "$EO_IMAGE" >/dev/null; then
@@ -229,6 +235,9 @@ Env:
   EO_JWT_SECRET   Shared JWT secret for the document server and the bundled example app
                   (default: euro-office-dev-jwt-secret-key-2026). Use this when signing
                   API requests directly.
+  EO_CONVERTER_WORKERS
+                  Number of file converter workers (default: 2). The image default is one
+                  per CPU, which costs several GB of memory on a large host.
 
 Notes:
   - The current git working tree is mounted at /develop. Run each *building* instance
