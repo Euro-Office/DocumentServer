@@ -77,8 +77,7 @@ redis_require_port() {
 # Sentinel addresses from local.json or NODE_CONFIG) and
 # REDIS_CLUSTER_NODES_JSON.
 #
-# REDIS_SENTINEL_LOCAL_FALLBACK=false (standalone image): the bundled Redis on
-# localhost:6379 is never a Sentinel, so REDIS_SENTINEL_* settings without
+# With REDIS_SENTINEL_LOCAL_FALLBACK=false, Sentinel settings without
 # REDIS_SENTINEL_NODES do not fall back to REDIS_SERVER_HOST:REDIS_SERVER_PORT.
 # They apply to a Sentinel configured in local.json or NODE_CONFIG when the
 # caller sets REDIS_SENTINEL_IN_CONFIG=true. Otherwise, with the bundled Redis,

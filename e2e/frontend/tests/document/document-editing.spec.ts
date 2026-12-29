@@ -3,15 +3,15 @@
  * SPDX-FileCopyrightText: Euro-Office contributors
  */
 
-import { test, expect } from '@playwright/test';
-import { openNewEditor, editorApi } from '../helpers';
+import { test, expect } from '../own-file';
+import { editorApi } from '../helpers';
 
 test.describe(
   'Document editor - typing and formatting',
   { tag: ['@document', '@regression'] },
   () => {
-    test('type text and apply bold/italic', async ({ page }) => {
-      const { editorPage, frame } = await openNewEditor(page, 'a.try-editor.word', /\.docx/);
+    test('type text and apply bold/italic', async ({ ownFile }) => {
+      const { editorPage, frame } = await ownFile.open('docx');
 
       await editorPage.keyboard.type('Hello world');
       await editorPage.keyboard.press('Control+A');

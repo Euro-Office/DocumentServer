@@ -1,8 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Euro-Office contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { test, expect } from '@playwright/test';
-import { openNewEditor, newFileLink } from '../helpers';
+import { test, expect } from '../own-file';
 import { EDITOR_CONTENT_READ } from '../../timeouts';
 
 // File > Save Copy As converts the document on the server and hands the
@@ -18,9 +17,9 @@ const FORMATS = [
 test.describe('Document editor - save a copy', { tag: ['@document', '@regression'] }, () => {
   for (const { ext, magic } of FORMATS) {
     test(`Save Copy As hands the integrator a downloadable ${ext.toUpperCase()}`, async ({
-      page,
+      ownFile,
     }) => {
-      const { editorPage, frame } = await openNewEditor(page, newFileLink('docx'), /\.docx/);
+      const { editorPage, frame } = await ownFile.open('docx');
 
       // Stand in for the integrator: answer /example/create here, so nothing
       // lands in the shared file store and the example's fetch rules don't matter.

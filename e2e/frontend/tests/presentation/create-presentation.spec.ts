@@ -3,8 +3,8 @@
  * SPDX-FileCopyrightText: Euro-Office contributors
  */
 
-import { test, expect } from '@playwright/test';
-import { editorApi, openNewEditor } from '../helpers';
+import { test, expect } from '../own-file';
+import { editorApi } from '../helpers';
 
 const EDITOR_IFRAME = 'iframe[name="frameEditor"]';
 
@@ -26,10 +26,10 @@ test.describe(
   'Presentation - create new presentation',
   { tag: ['@presentation', '@smoke', '@regression'] },
   () => {
-    test('opens a new presentation with the full menu bar visible', async ({ page }) => {
+    test('opens a new presentation with the full menu bar visible', async ({ ownFile }) => {
       // Opens <baseURL>/example/, clicks the "Presentation" link (matched by the file
       // type it creates, not by wording or styling) and waits for the editor to load.
-      const { editorPage, frame } = await openNewEditor(page, 'a[href*="fileExt=pptx"]', /\.pptx/);
+      const { editorPage, frame } = await ownFile.openNew('a[href*="fileExt=pptx"]', /\.pptx/);
 
       // The editor iframe points at the presentation editor app.
       await expect(editorPage.locator(EDITOR_IFRAME)).toHaveAttribute('src', /presentationeditor/);

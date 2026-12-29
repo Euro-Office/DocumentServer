@@ -272,10 +272,11 @@ Sentinel nodes and `REDIS_SERVER_TLS=true` for Cluster nodes.
 `REDIS_SENTINEL_NODES`, `REDIS_SENTINEL_GROUP_NAME`, `REDIS_SENTINEL_USER` and
 `REDIS_SENTINEL_PASS` (or their `REDIS_SENTINEL_USERNAME` and
 `REDIS_SENTINEL_PWD` aliases) select Sentinel; `REDIS_SENTINEL_TLS` alone does
-not. Without `REDIS_SENTINEL_NODES`, the orchestrated image uses
-`REDIS_SERVER_HOST:REDIS_SERVER_PORT` as the Sentinel address; an IPv6 host
-needs no brackets there. The standalone image bundles a plain Redis on
-`localhost`, so without `REDIS_SENTINEL_NODES` it:
+not. Without `REDIS_SENTINEL_NODES`, the orchestrated image keeps the Sentinel
+addresses configured in `local.json` or `NODE_CONFIG`. If neither supplies
+addresses, it uses `REDIS_SERVER_HOST:REDIS_SERVER_PORT` as the Sentinel
+address. An IPv6 host needs no brackets there. The standalone image bundles
+a plain Redis on `localhost`, so without `REDIS_SENTINEL_NODES` it:
 
 * applies these variables to a Sentinel configured in `local.json` or
   `NODE_CONFIG`, which keeps its own addresses;
