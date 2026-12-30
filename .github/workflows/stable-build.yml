@@ -10,8 +10,8 @@ name: Stable build
 # but pushes no release, :nightly or :latest-dev image.
 #
 # Nothing is dispatched when the branch tip is a final release tag, when this
-# workflow's run for the tip is still going, or when its packages are less
-# than 6 days old. When the last run for the tip ended without packages, this
+# workflow's run for the tip is still going, or when packages built in the last
+# 6 days are still kept for more than two days. When the last run for the tip ended without packages, this
 # workflow fails instead of building it again: re-run that ci.yml run.
 #
 # Contract for Euro-Office/smoke: take the newest completed ci.yml run with
