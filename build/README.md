@@ -89,8 +89,11 @@ An empty value uses the default. Any other value is rejected for `JWT_ENABLED`, 
 
 On `SIGTERM` or `SIGINT` (for example `docker stop` or `docker compose down`), the
 standalone entrypoint first asks the document server to save and close open
-documents by running `documentserver-prepare4shutdown.sh`, then stops
-`supervisord` and the bundled services.
+documents by calling `PUT /internal/cluster/inactive` on `http://localhost:8000`
+with `curl -fsS` (the same request `documentserver-prepare4shutdown.sh` makes,
+but its result is checked), then stops `supervisord` and the bundled services.
+If the drain request fails, the entrypoint logs a warning and still stops the
+services.
 
 The server waits at least 30 seconds before it reports the drain complete, so the
 default 10 second Docker stop timeout kills the container before the drain

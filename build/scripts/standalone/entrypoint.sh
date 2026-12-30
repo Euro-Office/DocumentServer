@@ -807,13 +807,14 @@ fi
 #
 # Docker sends SIGTERM to PID 1 (tini), which forwards it to this script.
 # While supervisord is still running, ask docservice to drain every open
-# document (the /internal/cluster/inactive call made by the legacy image's
-# documentserver-prepare4shutdown.sh). Only then stop supervisord and the
-# bundled services started directly by this script. The server waits at least
-# 30 s and up to the conversion timeout for pending saves, so the container's
-# stop timeout has to cover it (for example `docker stop -t 120` or
-# `stop_grace_period`); with the default 10 s Docker kills the container
-# before the drain finishes.
+# document by calling /internal/cluster/inactive directly (the same call the
+# legacy image's documentserver-prepare4shutdown.sh makes, but checked: curl
+# returns non-zero on connection or HTTP errors instead of always exiting 0).
+# Only then stop supervisord and the bundled services started directly by this
+# script. The server waits at least 30 s and up to the conversion timeout for
+# pending saves, so the container's stop timeout has to cover it (for example
+# `docker stop -t 120` or `stop_grace_period`); with the default 10 s Docker
+# kills the container before the drain finishes.
 # --------------------------------------------------------------------
 SHUTDOWN_REQUESTED=0
 SUPERVISOR_PID=""
@@ -823,11 +824,9 @@ on_shutdown_signal() {
 }
 
 drain_open_documents() {
-  if command -v documentserver-prepare4shutdown.sh >/dev/null 2>&1; then
-    echo "Stopping: preparing the document server for shutdown..."
-    if ! documentserver-prepare4shutdown.sh; then
-      echo "WARNING: documentserver-prepare4shutdown.sh failed; stopping anyway." >&2
-    fi
+  echo "Stopping: preparing the document server for shutdown..."
+  if ! curl -fsS -X PUT -o /dev/null http://localhost:8000/internal/cluster/inactive; then
+    echo "WARNING: document server drain failed; stopping anyway." >&2
   fi
 }
 

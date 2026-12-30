@@ -22,12 +22,13 @@ if [ -n "${ENTRYPOINT_SUPERVISORD_SLEEP:-}" ]; then
   while :; do sleep 0.1; done
 fi
 EOF
-cat >"$stub_dir/documentserver-prepare4shutdown.sh" <<'EOF'
+cat >"$stub_dir/curl" <<'EOF'
 #!/bin/sh
-printf 'prepare4shutdown\n' >>"$ENTRYPOINT_CALLS"
+printf 'curl %s\n' "$*" >>"$ENTRYPOINT_CALLS"
 if [ -n "${ENTRYPOINT_PREPARE_SLEEP:-}" ]; then
   sleep "$ENTRYPOINT_PREPARE_SLEEP"
 fi
+exit "${ENTRYPOINT_CURL_EXIT:-0}"
 EOF
 # The installed helper edits the image's application configuration. This test
 # only needs the entrypoint's own configuration generation and service choices.
