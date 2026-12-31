@@ -139,14 +139,6 @@ export const testFileName = (title: string, ext: string, label?: string) => {
 };
 
 /**
- * Selector for a "Create new" link on the example page, by file extension.
- * Matched on href rather than on the link text or its styling class: the href
- * is what decides which file type gets created, so neither a reworded title
- * nor a restyled theme can move it.
- */
-export const newFileLink = (ext: string) => `a[href*="fileExt=${ext}"]`;
-
-/**
  * The editor types the example page can create, with the selector of their
  * create link, the file extension of their editor route, and the area tag a
  * test exercising them carries. Shared with example-page.spec.ts, which
@@ -186,15 +178,6 @@ export async function openSearchBar(editorPage: Page, frame: FrameLocator): Prom
   await expect(searchBar).toBeVisible();
   return searchBar;
 }
-
-/**
- * A short readable name for a test's own document, e.g. `final-save-early-1a2b3c4d.docx`.
- * The random suffix keeps parallel workers and repeated runs on a long-lived
- * server from sharing a name, while the file list stays easy to read. Use
- * uniqueFileName when the name does not need to be read.
- */
-export const shortFileName = (label: string, ext: string) =>
-  `${label}-${randomUUID().slice(0, 8)}.${ext}`;
 
 /** A name no parallel worker can be handed, for a file the test does not need to read the name of. */
 export const uniqueFileName = (label: string, ext: string) => `e2e-${label}-${randomUUID()}.${ext}`;
