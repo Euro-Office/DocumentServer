@@ -33,6 +33,7 @@ expect build "never built" null
 expect skip "still building" "$(run 0 in_progress "" false)"
 expect skip "built" "$(run 1 completed success false "${both[@]}")"
 expect skip "a red test leg, packages there" "$(run 1 completed failure false "${both[@]}")"
+expect build "less than two days left, before the next run could come too late" "$(run 5.5 completed success false "${both[@]}")"
 expect build "packages about to expire" "$(run 6.5 completed success false "${both[@]}")"
 expect build "expired packages" "$(run 8 completed success true "${both[@]}")"
 expect build "an old run, its artifacts gone from the list" "$(run 8 completed failure false)"
