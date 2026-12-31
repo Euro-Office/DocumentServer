@@ -59,6 +59,19 @@ DB_HOST="${DB_HOST:-localhost}"
 DB_PORT="${DB_PORT:-5432}"
 DB_NAME="${DB_NAME:-eurooffice}"
 DB_USER="${DB_USER:-eurooffice}"
+# Seconds pg_ctl waits for the bundled PostgreSQL to start or recover (written
+# to pg_ctl.conf by configure_pg_start_timeout; the Debian default is 60 s).
+PG_START_TIMEOUT="${PG_START_TIMEOUT:-600}"
+case "$PG_START_TIMEOUT" in
+  ''|*[!0-9]*) PG_START_TIMEOUT_INVALID=true ;;
+  *[1-9]*) PG_START_TIMEOUT_INVALID=false ;;
+  *) PG_START_TIMEOUT_INVALID=true ;;
+esac
+if [ "$PG_START_TIMEOUT_INVALID" = true ]; then
+  echo "ERROR: PG_START_TIMEOUT must be a positive integer (got '${PG_START_TIMEOUT}')." >&2
+  exit 1
+fi
+unset PG_START_TIMEOUT_INVALID
 
 AMQP_HOST="${AMQP_HOST:-localhost}"
 AMQP_PORT="${AMQP_PORT:-5672}"
@@ -674,7 +687,29 @@ chown root "$WOPI_PRIVATE_KEY" "$WOPI_PUBLIC_KEY" 2>/dev/null || true
 # localhost. When an external host is configured, we already waited
 # for it above.
 # --------------------------------------------------------------------
-[ "$DB_HOST"            = "localhost" ] && service postgresql start
+# pg_ctl.conf is the only startup timeout knob that reaches pg_ctl through
+# `service postgresql start`: the init script runs under `env -i`, so a
+# PGCTLTIMEOUT in the container environment is dropped. Raise it before the
+# start. With the 60 s default, a slow crash recovery on a large datadir
+# makes pg_ctl exit with "server did not start in time" while the postmaster
+# is still recovering; set -e then ends the entrypoint, Docker restarts the
+# container, and recovery starts over (#476). The timeout stays finite so a
+# genuinely broken start still fails instead of hanging forever.
+configure_pg_start_timeout() {
+  for pg_ctl_conf in /etc/postgresql/*/*/pg_ctl.conf; do
+    [ -f "$pg_ctl_conf" ] || continue
+    if grep -q '^[[:space:]]*pg_ctl_options[[:space:]]*=' "$pg_ctl_conf"; then
+      sed -i "s|^[[:space:]]*pg_ctl_options[[:space:]]*=.*|pg_ctl_options = '-t ${PG_START_TIMEOUT}'|" "$pg_ctl_conf"
+    else
+      printf "pg_ctl_options = '-t %s'\n" "$PG_START_TIMEOUT" >>"$pg_ctl_conf"
+    fi
+  done
+}
+
+if [ "$DB_HOST" = "localhost" ]; then
+  configure_pg_start_timeout
+  service postgresql start
+fi
 
 # --------------------------------------------------------------------
 # Apply Postgres schema on first boot (idempotent).
@@ -862,6 +897,9 @@ stop_supervisord() {
 stop_bundled_services() {
   # These are started directly, not through supervisord; give them a chance to
   # close their data files instead of being killed when PID 1 exits.
+  if [ "$AMQP_HOST" = "localhost" ] && [ -z "${AMQP_URI:-}" ]; then
+    timeout 20 runuser -u rabbitmq -- rabbitmqctl shutdown >/dev/null 2>&1 || true
+  fi
   if [ "$DB_HOST" = "localhost" ]; then
     service postgresql stop >/dev/null 2>&1 || true
   fi

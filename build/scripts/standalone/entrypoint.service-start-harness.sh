@@ -30,6 +30,11 @@ if [ -n "${ENTRYPOINT_PREPARE_SLEEP:-}" ]; then
 fi
 exit "${ENTRYPOINT_CURL_EXIT:-0}"
 EOF
+cat >"$stub_dir/runuser" <<'EOF'
+#!/bin/sh
+printf 'runuser %s\n' "$*" >>"$ENTRYPOINT_CALLS"
+exit 0
+EOF
 # The installed helper edits the image's application configuration. This test
 # only needs the entrypoint's own configuration generation and service choices.
 printf '#!/bin/sh\nexit 0\n' >"$stub_dir/documentserver-update-securelink.sh"
