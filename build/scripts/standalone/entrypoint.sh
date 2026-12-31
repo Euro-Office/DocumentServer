@@ -639,7 +639,9 @@ fi
 # arrive owned by anything. That includes $EO_LIB, where the converter
 # creates App_Data, which is commonly mounted alongside $DATA_DIR (#335).
 # Chown only what is actually mismatched, since the data directories can be
-# large.
+# large. The web assets rewritten by the font and cache generators (web-apps,
+# sdkjs, fonts, sdkjs-plugins) are repaired as well: an image or runtime that
+# loses their ds owner would otherwise fail to regenerate them (#713).
 # --------------------------------------------------------------------
 ensure_owner() {
   owner="$1"
@@ -660,7 +662,7 @@ ensure_owner() {
 
 [ "$DB_HOST"   = "localhost" ] && ensure_owner postgres /var/lib/postgresql
 [ "$AMQP_HOST" = "localhost" ] && [ -z "${AMQP_URI:-}" ] && ensure_owner rabbitmq /var/lib/rabbitmq
-ensure_owner ds "$DATA_DIR" "$EO_LIB"
+ensure_owner ds "$DATA_DIR" "$EO_LIB" "$EO_ROOT/web-apps" "$EO_ROOT/sdkjs" "$EO_ROOT/fonts" "$EO_ROOT/sdkjs-plugins"
 
 # $DATA_DIR holds the persisted secrets and the repair above is recursive, so
 # put the owner back: on a fresh install $PRIVATE_DIR and the WOPI keypair are
@@ -795,8 +797,11 @@ if [ "$GENERATE_FONTS" = "true" ] && command -v /usr/bin/documentserver-generate
   fonts_fp_now="$(fonts_fingerprint "$EO_ROOT")"
   if [ "$fonts_fp_now" != "$(cat "$FONTS_FINGERPRINT_FILE" 2>/dev/null)" ]; then
     echo "[fonts] Font inputs changed; regenerating AllFonts.js, themes and JS cache"
-    /usr/bin/documentserver-generate-allfonts.sh \
-      && echo "$fonts_fp_now" > "$FONTS_FINGERPRINT_FILE"
+    if /usr/bin/documentserver-generate-allfonts.sh; then
+      echo "$fonts_fp_now" > "$FONTS_FINGERPRINT_FILE"
+    else
+      echo "WARNING: font/cache regeneration failed; keeping the existing files and starting anyway." >&2
+    fi
   fi
 fi
 
