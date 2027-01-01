@@ -3,8 +3,8 @@
 
 name: Scripts test
 
-# Runs every test in .github/scripts/tests: the CI scripts and the
-# entrypoint helpers in build/scripts/lib.
+# Runs every test in .github/scripts/tests: the CI scripts, the
+# entrypoint helpers in build/scripts/lib and develop/eo.sh.
 on:
   pull_request:
     branches: [main, 'stable-*', 'private-*']
@@ -18,6 +18,7 @@ on:
       - build/.docker/packages.bake.Dockerfile
       - build/.docker/orchestrated.bake.Dockerfile
       - document-server-package
+      - develop/eo.sh
       - .github/workflows/scripts-test.yml
   push:
     branches: ['dev/**']
