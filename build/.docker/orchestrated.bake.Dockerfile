@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Euro-Office contributors
 # Modified by Euro-Office contributors, see MODIFICATIONS.txt
 
-ARG POSTGRES_VERSION="15"
+ARG POSTGRES_VERSION="19"
 ARG MYSQL_VERSION="latest"
 ARG MARIADB_VERSION="latest"
 
