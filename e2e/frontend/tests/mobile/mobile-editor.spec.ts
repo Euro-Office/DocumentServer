@@ -3,9 +3,13 @@
  * SPDX-FileCopyrightText: Euro-Office contributors
  */
 
-import { test, expect } from '../own-file';
+import { mergeTests } from '@playwright/test';
+import { test as ownFileTest, expect } from '../own-file';
+import { test as diagnosticsTest } from '../diagnostics';
 import { EDITOR_IFRAME_ATTACH } from '../../timeouts';
 import { expectMobileEditorLoaded } from '../helpers';
+
+const test = mergeTests(ownFileTest, diagnosticsTest);
 
 // Canvas id differs by engine: doc/presentation use #id_viewer, spreadsheet #ws-canvas.
 // PDF excluded: with ?type=mobile, api.js coerces appType to 'word', so a .pdf loads the same
