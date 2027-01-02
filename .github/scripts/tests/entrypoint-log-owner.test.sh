@@ -5,9 +5,9 @@
 # Tests the log folder and ownership steps of the standalone entrypoint: after
 # them, $EO_LOG and everything in it belongs to root, links and other special
 # files in it are gone (their targets untouched), every program has its log
-# folder, and $DATA_DIR and $EO_LIB still belong to ds. Runs once with a plain
-# and once with a linked $EO_LOG. It needs root and a ds account, so it runs
-# itself in a disposable container.
+# folder, and $DATA_DIR, $EO_LIB and the ds-owned web assets still belong to ds.
+# Runs once with a plain and once with a linked $EO_LOG. It needs root and a ds
+# account, so it runs itself in a disposable container.
 # Run: .github/scripts/tests/entrypoint-log-owner.test.sh
 #
 # The sh -c snippet is meant to stay unexpanded.
@@ -41,11 +41,16 @@ run() {
   label=$1
   tmp="$(mktemp -d)"
   log="$tmp/log" data="$tmp/data" lib="$tmp/lib" outside="$tmp/outside"
+  eo_root="$tmp/eo-root"
   if [[ $label == linked ]]; then
     mkdir -p "$tmp/disk"
     ln -s "$tmp/disk" "$log"
   fi
   mkdir -p "$log/docservice" "$data" "$lib" "$outside"
+  mkdir -p "$eo_root/web-apps/apps/api/documents" "$eo_root/sdkjs/common" \
+    "$eo_root/fonts" "$eo_root/sdkjs-plugins"
+  touch "$eo_root/web-apps/apps/api/documents/api.js" "$eo_root/sdkjs/common/AllFonts.js" \
+    "$eo_root/fonts/font_selection.bin" "$eo_root/sdkjs-plugins/plugin.js"
   echo keep >"$outside/target"
   touch "$log/docservice/err.log" "$log/ds-example_out.log"
   chmod 666 "$log/ds-example_out.log"
@@ -55,7 +60,7 @@ run() {
   mkfifo "$log/nginx.access.log"
   chown -R ds:ds "$log/" "$data" "$lib" "$outside"
 
-  EO_LOG="$log" DATA_DIR="$data" EO_LIB="$lib" DB_HOST=db AMQP_HOST=mq \
+  EO_LOG="$log" DATA_DIR="$data" EO_LIB="$lib" EO_ROOT="$eo_root" DB_HOST=db AMQP_HOST=mq \
     SUPERVISOR_CONF_DIR="$root/build/configs/standalone/supervisor" \
     sh -ec '. "$1"; eval "$2"; eval "$3"' sh "$root/build/scripts/lib/log-dirs.sh" "$log_step" "$owner_step" \
     || check "the steps failed" "exit $?"
@@ -69,6 +74,7 @@ run() {
     [[ -d "$log/$dir" && ! -L "$log/$dir" ]] || check "log folder missing" "$dir"
   done
   check "data folders not owned by ds" "$(find "$data" "$lib" ! -user ds -print)"
+  check "web assets not owned by ds" "$(find "$eo_root" -mindepth 1 \( ! -user ds -o ! -group ds \) -print)"
   rm -rf "$tmp"
 }
 

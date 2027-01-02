@@ -400,6 +400,28 @@ EOF
   run_shutdown_drain_case shutdown_drain 0 false
   run_shutdown_drain_case shutdown_drain_failure 7 true
   echo 'standalone entrypoint shutdown drain: PASS (2 cases)'
+
+  # A failed font/cache regeneration warns and lets the container start with
+  # its existing files instead of killing the entrypoint (#713).
+  fonts_config=$(run_entrypoint fonts_failure GENERATE_FONTS=true)
+  fonts_dir="${fonts_config%/conf/effective.json}"
+  assert_call_count "$fonts_dir/calls" 1 'generate-allfonts '
+  assert_call_count "$fonts_dir/calls" 1 'handoff -- /usr/bin/supervisord'
+  grep -Fq 'simulated font generation failure' "$fonts_dir/output" || {
+    echo 'fonts_failure: generator output missing' >&2
+    cat "$fonts_dir/output" >&2
+    exit 1
+  }
+  grep -Fq 'WARNING: font/cache regeneration failed; keeping the existing files and starting anyway.' "$fonts_dir/output" || {
+    echo 'fonts_failure: missing warning' >&2
+    cat "$fonts_dir/output" >&2
+    exit 1
+  }
+  [[ ! -e "$fonts_dir/root/.fonts-fingerprint" ]] || {
+    echo 'fonts_failure: fingerprint saved after a failed run' >&2
+    exit 1
+  }
+  echo 'standalone entrypoint font generation failure: PASS'
   exit 0
 fi
 
