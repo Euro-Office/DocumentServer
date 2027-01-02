@@ -91,7 +91,8 @@ On `SIGTERM` or `SIGINT` (for example `docker stop` or `docker compose down`), t
 standalone entrypoint first asks the document server to save and close open
 documents by calling `PUT /internal/cluster/inactive` on `http://localhost:8000`
 with `curl -fsS` (the same request `documentserver-prepare4shutdown.sh` makes,
-but its result is checked), then stops `supervisord` and the bundled services.
+but its result is checked), then stops `supervisord` and the bundled services
+(RabbitMQ, PostgreSQL, Redis and nginx).
 If the drain request fails, the entrypoint logs a warning and still stops the
 services.
 
@@ -115,6 +116,16 @@ With open documents or pending saves the drain can take longer; increase the
 timeout if needed. Keep the storage behind the document server (for example
 Nextcloud) reachable until the container has stopped, so the save callbacks can
 still complete.
+
+### Bundled PostgreSQL start timeout
+
+On the first start after an unclean stop the bundled PostgreSQL may have to run
+crash recovery over its whole data directory. `PG_START_TIMEOUT` (seconds,
+default `600`) is the time the entrypoint gives the bundled cluster to start or
+recover before it gives up; a value that is not a positive integer is rejected.
+The Debian default is 60 seconds, which on slow storage can abort recovery, make
+the container exit, and start the same recovery again after the restart. External
+PostgreSQL (`DB_HOST` other than `localhost`) is not affected.
 
 ### Periodic saving of open documents
 

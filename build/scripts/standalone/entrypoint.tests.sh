@@ -18,7 +18,8 @@
 # saving documents.
 # The shutdown test sends SIGTERM to the entrypoint and checks that the drain
 # runs before supervisord and the bundled services are stopped, both when the
-# drain request succeeds and when it fails. The default
+# drain request succeeds and when it fails, that PG_START_TIMEOUT is applied
+# to pg_ctl.conf, and that a bundled RabbitMQ is shut down cleanly. The default
 # image is the locally available ghcr.io/euro-office/documentserver:latest-dev;
 # no image is pulled or built.
 # Only scripts and the config fixture are mounted, read-only, with no network.
@@ -313,16 +314,26 @@ EOF
   # A trapped TERM drains open documents before supervisord and the bundled
   # services are stopped. The drain request is checked for both a successful
   # call and a failed one (curl exits non-zero: warning, shutdown continues).
+  # PG_START_TIMEOUT must reach the bundled PostgreSQL through pg_ctl.conf,
+  # and a bundled RabbitMQ that was started is shut down cleanly.
   # Only the disposable service container can run the entrypoint past
   # configuration generation.
   run_shutdown_drain_case() {
-    local name=$1 curl_exit=$2 expect_warning=$3
+    local name=$1 curl_exit=$2 expect_warning=$3 amqp_uri=${4-amqp://unused}
     local shutdown_dir="$TMP_DIR/$name" entrypoint_pid status drain_call
     drain_call='curl -fsS -X PUT -o /dev/null http://localhost:8000/internal/cluster/inactive'
     printf '%s\n' "$name" >"$TMP_DIR/current-case"
     mkdir -p "$shutdown_dir/conf" "$shutdown_dir/data"
     cp "$DEFAULT_CONFIG" "$shutdown_dir/conf/local.json"
     : >"$shutdown_dir/calls"
+    # Start every case from the stock pg_ctl.conf so the check below sees the
+    # option written by this run, not left over from the previous case.
+    pg_ctl_conf=$(ls /etc/postgresql/*/*/pg_ctl.conf 2>/dev/null | head -n1 || true)
+    if [[ -z $pg_ctl_conf ]]; then
+      echo "$name: no pg_ctl.conf in the test image" >&2
+      return 1
+    fi
+    printf "pg_ctl_options = ''\n" >"$pg_ctl_conf"
     env -i \
       PATH="$TMP_DIR/bin:$PATH" \
       ENTRYPOINT_CALLS="$shutdown_dir/calls" \
@@ -335,7 +346,8 @@ EOF
       JWT_ENABLED=false \
       GENERATE_FONTS=false \
       PLUGINS_ENABLED=false \
-      AMQP_URI=amqp://unused \
+      PG_START_TIMEOUT=42 \
+      AMQP_URI="$amqp_uri" \
       ENTRYPOINT_SUPERVISORD_SLEEP=1 \
       ENTRYPOINT_PREPARE_SLEEP=0.2 \
       ENTRYPOINT_CURL_EXIT="$curl_exit" \
@@ -355,6 +367,10 @@ EOF
       echo "$name: supervisord was not started" >&2
       return 1
     }
+    if ! grep -Fq "pg_ctl_options = '-t 42'" "$pg_ctl_conf"; then
+      echo "$name: PG_START_TIMEOUT was not written to $pg_ctl_conf" >&2
+      return 1
+    fi
     # Let the stub install its TERM trap before the signal arrives.
     sleep 0.2
     kill -TERM "$entrypoint_pid"
@@ -365,10 +381,11 @@ EOF
       return 1
     fi
 
-    local prepare_line term_line postgres_line
+    local prepare_line term_line postgres_line rabbit_line
     prepare_line=$(grep -nFx "$drain_call" "$shutdown_dir/calls" | head -n1 | cut -d: -f1 || true)
     term_line=$(grep -nFx 'supervisord TERM' "$shutdown_dir/calls" | head -n1 | cut -d: -f1 || true)
     postgres_line=$(grep -nFx 'service postgresql stop' "$shutdown_dir/calls" | head -n1 | cut -d: -f1 || true)
+    rabbit_line=$(grep -nFx 'runuser -u rabbitmq -- rabbitmqctl shutdown' "$shutdown_dir/calls" | head -n1 | cut -d: -f1 || true)
     if [[ -z $prepare_line || -z $term_line || $prepare_line -ge $term_line ]]; then
       echo "$name: documents were not drained before supervisord stopped" >&2
       cat "$shutdown_dir/calls" >&2
@@ -378,6 +395,20 @@ EOF
       echo "$name: PostgreSQL was stopped before supervisord" >&2
       cat "$shutdown_dir/calls" >&2
       return 1
+    fi
+    if [[ -n $amqp_uri ]]; then
+      if [[ -n $rabbit_line ]]; then
+        echo "$name: bundled RabbitMQ was stopped although it was not used" >&2
+        cat "$shutdown_dir/calls" >&2
+        return 1
+      fi
+    else
+      if [[ -z $rabbit_line || $term_line -ge $rabbit_line ]]; then
+        echo "$name: RabbitMQ was not shut down after supervisord stopped" >&2
+        cat "$shutdown_dir/calls" >&2
+        return 1
+      fi
+      assert_call_count "$shutdown_dir/calls" 1 'runuser -u rabbitmq -- rabbitmqctl shutdown'
     fi
     if [[ $expect_warning == true ]]; then
       grep -Fq 'WARNING: document server drain failed; stopping anyway.' "$shutdown_dir/output" || {
@@ -399,7 +430,8 @@ EOF
   }
   run_shutdown_drain_case shutdown_drain 0 false
   run_shutdown_drain_case shutdown_drain_failure 7 true
-  echo 'standalone entrypoint shutdown drain: PASS (2 cases)'
+  run_shutdown_drain_case shutdown_drain_rabbitmq 0 false ''
+  echo 'standalone entrypoint shutdown drain: PASS (3 cases)'
   exit 0
 fi
 
