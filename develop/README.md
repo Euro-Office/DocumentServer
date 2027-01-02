@@ -124,6 +124,9 @@ make wipe-next NC_BRANCH=stable33     # wipes nc_data_stable33
         - `make web-apps`: full web-apps build
     - sdkjs:
         - `make sdkjs`: full sdkjs build
+    - web-apps and sdkjs without a build:
+        - `make front-dev`: serve both from the source tree, see [Editors from source](#editors-from-source)
+        - `make front-prod`: back to the built editors
     - core
         - `make core`: full core build
         - `make core/allthemesgen`
@@ -147,14 +150,13 @@ make wipe-next NC_BRANCH=stable33     # wipes nc_data_stable33
     - SDKJS_FLAGS
     - WEBAPPS_FLAGS
 
-  then build with DEBUG=1, e.g. make sdkjs DEBUG=1
+  then build with DEBUG=1, e.g. make sdkjs DEBUG=1 (adds source maps to the sdkjs bundles)
 
 #### ARM64 support (Apple Silicon / Graviton)
 
 The Docker image and dev Makefile handle ARM64 automatically:
 
 - **core**: Uses pre-built upstream binaries on arm64 (V8's bundled clang is x86_64-only)
-- **sdkjs**: Closure Compiler falls back to Java mode (`CC_PLATFORM=java`) since the native binary is x86_64-only
 - **web-apps**: Skips imagemin on arm64 (native binaries are x86_64-only)
 - **server**: `pkg` builds native arm64 binaries
 
@@ -880,7 +882,23 @@ THEME=euro-office make web-apps-dev CFLAGS="--skip-imagemin"
 ### sdkjs
 
 #### Full sdkjs build
-includes npm install + closure compiler + allfontsgen
+includes npm ci + webpack + allfontsgen
 ```shell
 make sdkjs
-````
+```
+
+### Editors from source
+
+Serves web-apps and sdkjs as single files from the source tree. Reload the browser to see an edit, no build needed.
+
+```sh
+make web-apps     # needed once, the source pages use its generated files
+make front-dev
+make front-prod   # back to the built editors
+```
+
+- Run `make front-dev` again after adding or removing an sdkjs file
+- Works for the desktop editors. Mobile and embedded editors still need a build
+- Conversions (x2t) keep using the built sdkjs, run `make sdkjs` to change those
+- Some brand texts show as `{{...}}` placeholders
+- Pages load several hundred files, so opening a document is slower

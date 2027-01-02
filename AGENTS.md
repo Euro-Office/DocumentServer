@@ -17,7 +17,7 @@ Changes flow in one direction — everything downstream needs rebuilding:
 core-fonts → core/AllFontsGen → sdkjs (AllFonts.js) → web-apps → server → Docker image
 ```
 
-Each submodule has its own `AGENTS.md` with repo-specific guidance.
+`core`, `sdkjs`, `server` and `web-apps` have their own `AGENTS.md` with repo-specific guidance. For the other submodules, start with their README.
 
 The Nextcloud integration app lives in the **sibling repo `eurooffice-nextcloud`**, mounted read-only into the dev container.
 
@@ -25,7 +25,7 @@ The Nextcloud integration app lives in the **sibling repo `eurooffice-nextcloud`
 
 ## Rules
 
-- **Never** modify submodule contents directly from here without verifying the target submodule's own `AGENTS.md`.
+- **Never** modify submodule contents directly from here without reading the target submodule's own `AGENTS.md`, if it has one.
 - **Never** introduce workspace-wide dependencies that break the "no root package.json" rule in submodules.
 - **Never** commit changes to `docker-bake.hcl` without validating the build orchestration for all platforms.
 - **Always** verify that `AGENTS.md` is updated if you modify workspace-level developer workflows.
@@ -62,7 +62,9 @@ Run targets from the in-container Makefile (mounted at `/Makefile`; default work
 ```sh
 docker compose exec -T eo make web-apps           # full web-apps build (installs npm deps; needed once first)
 docker compose exec -T eo make web-apps-dev       # fast rebuild, skips npm install/babel/imagemin
-docker compose exec -T eo make sdkjs              # closure compile + allfontsgen
+docker compose exec -T eo make sdkjs              # webpack build + allfontsgen
+docker compose exec -T eo make front-dev          # serve web-apps + sdkjs from source, see develop/README.md
+docker compose exec -T eo make front-prod         # back to the built editors
 docker compose exec -T eo make core               # all of core; subsets: core/x2t, core/allfontsgen, ...
 docker compose exec -T eo make server/docservice  # also: server/converter, server/metrics, server/adminp
 ```

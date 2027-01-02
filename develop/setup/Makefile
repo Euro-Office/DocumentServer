@@ -8,18 +8,14 @@ all: web-apps sdkjs core server #core/wasm
 
 # ARM64 platform accommodations
 IS_ARM64      := $(filter aarch64,$(shell uname -m))
-CC_PLATFORM   ?= $(if $(IS_ARM64),java,$(shell $(EO_DEV)/sdkjs/build/node_modules/google-closure-compiler-linux/compiler --version >/dev/null 2>&1 && echo "native,java" || echo "java"))
 PKG_TARGET    := linux-$(if $(IS_ARM64),arm64,x64)
 CORE_FLAGS    := -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS_DEBUG="-g -O0" -DCMAKE_C_FLAGS_DEBUG="-g -O0"
 SERVER_FLAGS  :=
-SDKJS_FLAGS   :=
-SDKJS_OPTS    := --compiled
+SDKJS_FLAGS   := SDK_SOURCE_MAPS=1
 WEBAPPS_FLAGS :=
 
-# Must match the DocumentServer version reported by the SDK (asc_getBuildVersion).
-# onServerVersion() blocks asc_LoadDocument() when there is a mismatch, causing
-# a permanent skeleton UI.  Override on the command line when upgrading the container:
-#   PRODUCT_VERSION=9.4.0 make web-apps-dev
+# Editors only open documents if their version equals the server's. The image sets this
+# variable and the server reads it when it starts, so don't override it for a single build.
 PRODUCT_VERSION ?= $(shell cat $(EO_DEV)/VERSION)
 
 # "DocumentServer=<sha> web-apps=<sha> ..." for the About dialog, read from the mounted checkout
@@ -84,12 +80,51 @@ web-apps-dev:
 ## SDKJS BUILD
 ## -----------------
 
+SDKJS_OUT := /tmp/sdkjs-build
+SDKJS_ENV  = SDK_ADDONS=$(EO_DEV)/sdkjs-forms PRODUCT_VERSION=$(PRODUCT_VERSION) $(CFLAGS)
+
+# Builds next to the deployed tree and copies over it: `npm run build` deletes the
+# deployed sdkjs folder first, with generated files (AllFonts.js, theme images) the build does not make.
+# One editor at a time, all four at once ran out of memory with 6 GB.
 sdkjs:
 	@echo "Building sdkjs with flags $(CFLAGS)"
+	rm -rf $(SDKJS_OUT)
 	cd $(EO_DEV)/sdkjs/build && \
-	npm install && \
-	CC_PLATFORM=$(CC_PLATFORM) BUILD_ROOT=$(EO_ROOT) grunt $(SDKJS_OPTS) $(CFLAGS) develop && \
+	npm ci && \
+	export BUILD_ROOT=$(SDKJS_OUT) $(SDKJS_ENV) && \
+	node scripts/deploy-assets.cjs && \
+	for editor in word cell slide visio; do npm run build:$$editor || exit 1; done
+	chown -R --reference=$(EO_ROOT)/sdkjs $(SDKJS_OUT)/sdkjs
+	cp -a $(SDKJS_OUT)/sdkjs/. $(EO_ROOT)/sdkjs/
+	# x2t only writes its script caches when they are missing
+	find $(EO_ROOT)/sdkjs -name sdk-all.cache -delete
 	/usr/bin/documentserver-generate-allfonts.sh
+	$(FLUSH_CACHE)
+
+## -----------------
+## UNBUNDLED EDITORS
+## -----------------
+
+SOURCE_CONF := /etc/nginx/includes/ds-00-source.conf
+
+.PHONY: front-dev front-prod
+
+# Serve web-apps and sdkjs from the source tree, a browser reload shows an edit
+front-dev:
+	$(CHECK_WEBAPPS_DEPS)
+	cd $(EO_DEV)/sdkjs/build && \
+	npm ci && \
+	env -u BUILD_ROOT $(SDKJS_ENV) npm run develop
+	cd $(EO_DEV)/web-apps/build && \
+	node -e 'import("./theme.config.mjs").then(t => Object.entries(t.themeDefines()).forEach(([k, v]) => console.log("var " + k + " = " + v + ";")))' > /tmp/build-defines.js
+	sed 's|@EO_ROOT@|$(EO_ROOT)|' $(EO_DEV)/develop/setup/ds-00-source.conf > $(SOURCE_CONF)
+	nginx -t || { rm -f $(SOURCE_CONF); exit 1; }
+	service nginx reload
+
+# Back to the bundled editors
+front-prod:
+	rm -f $(SOURCE_CONF)
+	$(FLUSH_CACHE)
 
 ## -----------------
 ## CORE BUILD
@@ -183,24 +218,26 @@ core/wasm: build-font build-spell build-zlib build-hash build-draw
 ## SERVER BUILD
 ## -----------------
 
+# $(4): extra pkg flags. No --options for the converter, its workers fail with them
 define build_server
 	@echo "Building $(1) with flags $(CFLAGS)"
 	cd $(1) && \
-	npm install && \
-	pkg . -t $(PKG_TARGET) --node-options="--max_old_space_size=4096" $(CFLAGS) -o $(2) && \
+	npm install --no-save && \
+	pkg . -t $(PKG_TARGET) $(4) $(CFLAGS) -o $(2) && \
 	supervisorctl restart $(3)
 endef
 
 
 server: server/common server/docservice server/converter server/metrics server/adminp
 
+# Current server sources read PRODUCT_VERSION themselves, only older ones have a quoted version to replace
 server/common:
 	cd $(EO_DEV)/server/Common && \
-	npm install && \
-	sed "s|\(const buildVersion = \).*|\1'${PRODUCT_VERSION}';|" -i sources/commondefines.js
+	npm install --no-save && \
+	sed "s|\(const buildVersion = \)'.*|\1'$(PRODUCT_VERSION)';|" -i sources/commondefines.js
 
 server/docservice: server/common
-	$(call build_server,$(EO_DEV)/server/DocService,${EO_ROOT}/server/DocService/docservice, docservice)
+	$(call build_server,$(EO_DEV)/server/DocService,${EO_ROOT}/server/DocService/docservice, docservice,--options max_old_space_size=4096)
 
 server/converter: server/common
 	$(call build_server,$(EO_DEV)/server/FileConverter,${EO_ROOT}/server/FileConverter/converter, converter)
@@ -216,5 +253,5 @@ server/adminp/srv: server/common
 server/adminp/cli: server/common
 	@echo "Building server/adminpanel/client with flags $(CFLAGS)"
 	cd $(EO_DEV)/server/AdminPanel/client && \
-	npm install && \
+	npm install --no-save && \
 	BUILD_ROOT=$(EO_ROOT)/server/AdminPanel/client npm run build $(CFLAGS)
