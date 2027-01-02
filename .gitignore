@@ -1,4 +1,3 @@
-.vscode/
 build/.docker-cache
 build/vagrant/.vagrant
 build/deploy
@@ -11,3 +10,5 @@ develop/.env
 develop/.redis-tls/
 build/core-prebuilt/
 build/core-wasm-prebuilt/
+test-results/
+playwright-report/

@@ -1,0 +1,23 @@
+{
+  "features": {
+    "ghcr.io/devcontainers/features/common-utils:2": {
+      "version": "2.7.2",
+      "resolved": "ghcr.io/devcontainers/features/common-utils@sha256:08e5a6ad4b672301c2010944217aeea4f428a87f4349d9bbf8bc97211238674b",
+      "integrity": "sha256:08e5a6ad4b672301c2010944217aeea4f428a87f4349d9bbf8bc97211238674b"
+    },
+    "ghcr.io/devcontainers/features/node:1": {
+      "version": "1.7.1",
+      "resolved": "ghcr.io/devcontainers/features/node@sha256:8c0de46939b61958041700ee89e3493f3b2e4131a06dc46b4d9423427d06e5f6",
+      "integrity": "sha256:8c0de46939b61958041700ee89e3493f3b2e4131a06dc46b4d9423427d06e5f6"
+    },
+    "ghcr.io/schlich/devcontainer-features/playwright:0": {
+      "version": "0.2.1",
+      "resolved": "ghcr.io/schlich/devcontainer-features/playwright@sha256:c7537c4f60f2dcf4d232a76c8a86288de9ffbe084a9fd94e89e03f33b66d6978",
+      "integrity": "sha256:c7537c4f60f2dcf4d232a76c8a86288de9ffbe084a9fd94e89e03f33b66d6978",
+      "dependsOn": [
+        "ghcr.io/devcontainers/features/common-utils:2",
+        "ghcr.io/devcontainers/features/node:1"
+      ]
+    }
+  }
+}

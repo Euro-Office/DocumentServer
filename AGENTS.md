@@ -2,10 +2,13 @@
 
 DocumentServer is the master orchestrator for the Euro-Office ecosystem. It manages all submodules, docker orchestration, and workspace-level build configurations.
 
-This repo holds the workspace configuration for the submodules:
-- `core`, `core-fonts`, `sdkjs`, `sdkjs-forms`, `server`, `web-apps`, `dictionaries`, `document-formats`, `document-server-integration`, `document-server-package`, `document-templates`.
+Submodules: `core`, `core-fonts`, `sdkjs`, `sdkjs-forms`, `server`, `web-apps`, `dictionaries`, `document-formats`, `document-server-integration`, `document-server-package`, `document-templates`.
 
 Any change to the orchestration (e.g., updating a submodule commit, modifying `docker-bake.hcl`, or changing the build order) requires a full verification of the dependency chain.
+
+## Environment
+
+You are running **inside the dev container**. The repo is at `/develop`. The document server is already running. Vite and Playwright are accessible.
 
 ## Architecture notes
 
@@ -19,9 +22,9 @@ core-fonts → core/AllFontsGen → sdkjs (AllFonts.js) → web-apps → server 
 
 Each submodule has its own `AGENTS.md` with repo-specific guidance.
 
-The Nextcloud integration app lives in the **sibling repo `eurooffice-nextcloud`**, mounted read-only into the dev container.
+The Nextcloud integration app lives in the **sibling repo `eurooffice-nextcloud`**, mounted read-only.
 
-> **Shared submodules**: `core`, `sdkjs`, `web-apps`, `core-fonts`, and `sdkjs-forms` are also submodules of the **`DesktopEditors`** product (the Windows/Mac/Linux desktop app). A change merged to any of those repos affects both DocumentServer and DesktopEditors.
+> **Shared submodules**: `core`, `sdkjs`, `web-apps`, `core-fonts`, and `sdkjs-forms` are also submodules of the **`DesktopEditors`** product. A change merged to any of those repos affects both DocumentServer and DesktopEditors.
 
 ## Rules
 
@@ -31,92 +34,54 @@ The Nextcloud integration app lives in the **sibling repo `eurooffice-nextcloud`
 - **Always** verify that `AGENTS.md` is updated if you modify workspace-level developer workflows.
 - **Never** update submodule refs manually via a PR — submodule bumps are handled by an automated GitHub Action.
 
-## Build & run a test server (Docker)
+## Build changes
 
-The dev environment in `develop/` runs a full document server from a prebuilt image. Individual components are rebuilt *inside* the container — never rebuild the docker image to test a change. The repo is bind-mounted at `/develop` in the container, so edits on the host are immediately visible inside.
-
-### Start the server
+### Frontend (web-apps, sdkjs) — use Vite dev server
 
 ```sh
-cd develop
-docker compose pull eo     # one-time; multi-arch (amd64/arm64)
-docker compose up -d eo    # document server only; add `nextcloud` for the connector flow
+cd /develop/develop/vite && npm install   # once
+npm run dev                                # http://localhost:5173
 ```
 
-If the pull fails (GHCR auth), build locally once: `cd build && docker buildx bake develop`.
-To place BuildKit caches outside `/tmp`, set `CACHE_ROOT` to an absolute path for that bake command.
-See `build/README.md` for details.
+Vite serves web-apps and sdkjs directly from the working tree (no bundling) and proxies backend calls to the running DocumentServer. Open editors at `http://localhost:5173/web-apps/apps/<editor>/main/index.html` (e.g. `documenteditor`, `spreadsheeteditor`, `presentationeditor`).
 
-Do not use `make`/`make local` in `develop/` — those exec into an interactive shell. Use `docker compose exec -T eo <cmd>` for everything.
+To point at a different backend: `VITE_BACKEND=http://localhost:8080 npm run dev`
 
-Wait until ready (returns `true`):
+### Backend (core, server) — use make
 
 ```sh
-curl -sf http://localhost:8080/healthcheck
+make core               # all of core; subsets: core/x2t, core/allfontsgen, ...
+make server/docservice  # also: server/converter, server/metrics, server/adminp
 ```
 
-### Build changes
+Core builds are incremental (ninja) only for the lifetime of the container.
 
-Run targets from the in-container Makefile (mounted at `/Makefile`; default workdir is `/`). Each target builds the component from `/develop`, deploys it into the installed tree, and restarts the affected service:
+### Type checking (web-apps, JavaScript + separate `.d.ts` contracts)
+
+Selected web-apps AMD modules are type-checked with TypeScript against declaration files, without converting the runtime code: `web-apps/tsconfig.json` uses `allowJs`/`checkJs`/`noEmit`, the runtime files stay `.js`, and the contracts live in `web-apps/types/` — ambient modules named by their RequireJS module id. Conformance is wired through a single JSDoc type assertion in the implementation, on the object literal passed to the Backbone `extend` call, intersected with TypeScript's `ThisType<...>` marker interface — that types `this` inside every method of the literal at once, so no per-method `@this` tags are needed. The pattern is uniform (ZenMode controller and ZenModeOverlay both use it): the component's single interface keeps everything the extend literal declares required and the `initialize()`-assigned runtime state optional (so the literal conforms), while the base class is attached outside the interface — through the `ThisType` intersection and the exported constructor's instance type:
+
+- controller: `@type {ControllerType & ThisType<ControllerType & BackboneControllerBase>}` (the Backbone.Controller base from `types/common/main/lib/core/application.d.ts`)
+- component: `@type {ComponentType & ThisType<ComponentType & UIViewBase<ComponentOptions>}}` (the `UIViewBase<TOptions>` parameterization keeps `this.options` typed; a plain `UIViewBase` declares `options: any`)
+
+Event-handler callbacks get their `this` from the context argument they are registered with (`on(event, handler, context)` is generic in the context type).
+
+Declarations that mirror actual web-apps source live in `types/` in one file per source module (e.g. `types/common/main/lib/component/Button.d.ts` mirrors `apps/common/main/lib/component/Button.js`; `types/globals.d.ts` lists the mapping). Extend those files as more modules join the check; `globals.d.ts` itself only holds type-system artifacts (the `define` shim, the `Common` composition, Window augmentation).
+
+Run it from `./` (TypeScript comes from the container's e2e install):
 
 ```sh
-docker compose exec -T eo make web-apps           # full web-apps build (installs npm deps; needed once first)
-docker compose exec -T eo make web-apps-dev       # fast rebuild, skips npm install/babel/imagemin
-docker compose exec -T eo make sdkjs              # closure compile + allfontsgen
-docker compose exec -T eo make core               # all of core; subsets: core/x2t, core/allfontsgen, ...
-docker compose exec -T eo make server/docservice  # also: server/converter, server/metrics, server/adminp
+node /develop/e2e/node_modules/typescript/bin/tsc -p tsconfig.json
 ```
 
-For changes spanning several submodules, run the targets back to back (e.g. `make sdkjs web-apps`). First run of each target installs npm deps and is slow; later runs are faster. Core builds are incremental (ninja) only for the lifetime of the container. `web-apps`/`sdkjs` targets flush the nginx cache tag automatically.
+To type another module: add its `.d.ts` under `types/` (mirroring the module id path), add the JSDoc annotations to the `.js` file, and add the file to the tsconfig `include` list.
 
-Note: builds run against the bind-mounted checkout and can modify it — the web-apps targets run `translation/merge_and_check.py`, which rewrites locale JSON files in the working tree. Don't commit those changes unless intended.
+## Test the change
 
-Troubleshooting: if `make` fails with `Makefile: No such file or directory`, the single-file bind mount of `develop/setup/Makefile` went stale (editing that file on the host replaces its inode). Fix with `docker compose up -d --force-recreate eo` — this also resets all in-container build/deploy state, so previously built components revert to the image's versions and need rebuilding.
-
-For Redis/Valkey topology testing, follow the [develop environment
-documentation](develop/README.md#redis-and-valkey-topology-test-stacks).
-
-### Test the change
-
-- **Example app** (no Nextcloud needed): open `http://localhost:8080/example/` — create a document, spreadsheet, or presentation and open it in the editor. The welcome page is at `http://localhost:8080/`.
-- **Service status & logs**: `docker compose exec -T eo supervisorctl status`; logs live under `/var/log/euro-office/documentserver/` (e.g. `docservice/out.log`, `converter/out.log`, `ds-example_out.log`).
+- **Example app**: open `http://localhost:8080/example/` — create a document, spreadsheet, or presentation and open it in the editor.
+- **Frontend dev (Vite)**: with `npm run dev` running in `/develop/develop/vite`, open `http://localhost:5173/web-apps/apps/documenteditor/main/index.html` (or `spreadsheeteditor`, `presentationeditor`).
+- **Service status & logs**: `supervisorctl status`; logs live under `/var/log/euro-office/documentserver/` (e.g. `docservice/out.log`, `converter/out.log`, `ds-example_out.log`).
 - **Conversion check**: opening a `.docx`/`.xlsx` in the example app exercises FileConverter + x2t; watch `converter/out.log` for errors.
-- **Nextcloud connector flow** (only when testing the integration): `docker compose up -d`, then `make refresh-urls` to wait for install and wire URLs/JWT; Nextcloud at `http://localhost:8081/` (admin/admin).
-
-### Error reporting (GlitchTip or Sentry)
-
-The opt-in `sentry` profile runs [GlitchTip](https://glitchtip.com/), a Sentry-compatible error tracker, next to `eo`:
-
-```sh
-cd develop
-docker compose --profile sentry up -d glitchtip glitchtip-db
-```
-
-1. Open http://localhost:8083, register a user, create an organization and a project, and copy the project's DSN.
-2. Replace the DSN host with the in-network service name, e.g. `http://<key>@glitchtip:8000/<id>`, and put it in `develop/.env` (gitignored) as `EO_SENTRY_DSN=...`.
-3. Recreate the server with `docker compose up -d eo`; it receives the value as `SENTRY_DSN`. Empty or unset means reporting is disabled.
-
-To use Sentry instead, create a Node.js project on [sentry.io](https://sentry.io), set its DSN as `EO_SENTRY_DSN` unchanged, and skip the profile. Events then leave your machine, so only use it with test documents.
-
-The server-side reporter that reads `SENTRY_DSN` lands in stage 2 of #392. `eo.sh` instances are not on the compose network and cannot reach `glitchtip`.
-
-### Running instances (`eo.sh`)
-
-`develop/eo.sh` runs one or more test servers as self-contained containers from the same image — current tree mounted at `/develop`, auto-assigned port. Starts detached (agent-friendly, unlike `make local`):
-
-```sh
-cd develop
-./eo.sh up <name>                  # start; waits for /healthcheck; prints URL + per-type editor URLs
-./eo.sh build <name> web-apps-dev  # in-container make targets (sdkjs, core/x2t, server/docservice, …)
-./eo.sh exec <name> <cmd…>         # run inside (TTY-aware)
-./eo.sh ls | logs <name> | down <name>|--all   # manage; `up --force` to recreate
-```
-
-Run a building instance from its own git worktree so builds don't share `node_modules`; a fresh worktree needs `git submodule update --init --recursive` first. JWT (secret `euro-office-dev-jwt-secret-key-2026`), `EXAMPLE_ENABLED` and `WOPI_ENABLED` are on, so the example app works out of the box. Upload limits are raised to 500 MB (see `develop/README.md`).
-
-### Verify in a browser (Playwright MCP)
-
-Don't trust HTTP 200 — the editor shell can load while the document download fails. `browser_navigate` to a create-new URL (`…/example/editor?fileExt=docx|xlsx|pptx|pdf`; `?fileName=` expects an existing file and fails), `browser_wait_for` a few seconds, then `browser_snapshot`/`browser_take_screenshot` to confirm the toolbar and page render with no error dialog, plus `browser_console_messages` at level `error`. If it won't open, check `ds-example_out.log` (JWT) and `converter/out.log` (download 403) — usually a JWT secret mismatch.
+- **Verify in browser**: Use Playwright MCP. Navigate to the editor URL, wait a few seconds, then snapshot/screenshot to confirm the toolbar and page render with no error dialog, plus console messages at level `error`. Don't trust HTTP 200 — the editor shell can load while the document download fails.
 
 ## Commits
 
@@ -132,7 +97,7 @@ All contributions generated or assisted by this agent must fully comply with:
 - **[AI Contribution Policy](https://github.com/Euro-Office/.github/blob/main/AI_POLICY.md)** — the primary reference for AI-specific rules, covering disclosure, author accountability, communication, security, licensing, code quality, and autonomous agent behavior.
 - **[Contribution Guidelines](CONTRIBUTING.md)** — covering testing requirements, sign-off, license headers, and the review process. These apply in full to all contributions regardless of how they were produced.
 
-- The 9.4 additional terms require keeping upstream's notices. Changed upstream files (also in the submodules) keep upstream's header exactly as it is (don't remove, reword or re-date it) and get our block right after it, once:
+- Changed upstream files keep upstream's header exactly as it is and get our block right after it, once:
 
   ```
   SPDX-FileCopyrightText: Euro-Office contributors

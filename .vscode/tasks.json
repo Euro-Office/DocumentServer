@@ -1,0 +1,95 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "licence-modification-tooling: header gate",
+      "detail": "Run modrecord.headers on a checkout (pin/base/config are the DocumentServer ones from relicence.conf). Clones the tooling into the workspace first if missing.",
+      "type": "shell",
+      "command": "bash",
+      "args": [
+        "-c",
+        "set -e; cd \"${workspaceFolder}\"; if [ ! -d licence-modification-tooling/.git ]; then git clone https://github.com/Euro-Office/licence-modification-tooling.git licence-modification-tooling; fi; cd licence-modification-tooling; if [ \"${input:licenceStamp}\" = \"yes\" ]; then STAMP=\"--stamp\"; else STAMP=\"\"; fi; python3 -m modrecord.headers --repo \"${workspaceFolder}/${input:licenceRepoPath}\" --pin upstream/v9.4.0 --base none --ref HEAD $STAMP --config configs/DocumentServer.conf"
+      ],
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      }
+    },
+    {
+      "label": "frontend: vite",
+      "detail": "Runs the frontend using vite",
+      "type": "shell",
+      "command": "bash",
+      "args": [
+        "-c",
+        "cd \"${workspaceFolder}/develop/vite\"; npm ci; npm run dev"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "frontend: merge locale files",
+      "detail": "Runs translation/merge_and_check.py: copies keys missing from each locale JSON (ar.json, he.json, …) over from en.json and rewrites the files. Needed after pulling web-apps changes that add locale keys, e.g. before testing RTL languages against the vite dev server, which serves the raw working-tree locale files. Rewrites locale JSONs in the working tree — do not commit those changes unless intended.",
+      "type": "shell",
+      "command": "bash",
+      "args": [
+        "-c",
+        "cd \"${workspaceFolder}/web-apps/translation\" && python3 merge_and_check.py"
+      ],
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      }
+    },
+    {
+      "label": "backend: make core",
+      "detail": "Build all of core (C++/ninja). Subsets: core/x2t, core/allfontsgen, ... Incremental only for the lifetime of the container.",
+      "type": "shell",
+      "command": "make",
+      "args": ["core"],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      }
+    },
+    {
+      "label": "backend: make server/docservice",
+      "detail": "Build and deploy server/docservice (Node.js). Also available: server/converter, server/metrics, server/adminp.",
+      "type": "shell",
+      "command": "make",
+      "args": ["server/docservice"],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      }
+    }
+  ],
+  "inputs": [
+    {
+      "id": "licenceRepoPath",
+      "type": "promptString",
+      "description": "Path to the repository checkout to check (--repo)",
+      "default": "e2e/"
+    },
+    {
+      "id": "licenceStamp",
+      "type": "pickString",
+      "description": "Stamp missing headers into the working tree? (adds --stamp; requires --ref HEAD)",
+      "options": ["no", "yes"],
+      "default": "no"
+    }
+  ]
+}

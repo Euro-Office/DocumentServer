@@ -1,0 +1,22 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "allowJs": true,
+    "checkJs": true,
+    "strict": true,
+    "noEmit": true,
+    "types": [],
+    "typeRoots": ["./develop/vite/node_modules/@types"],
+    "paths": {
+      "jquery": ["./develop/vite/node_modules/@types/jquery/index.d.ts"],
+      "sizzle": ["./develop/vite/node_modules/@types/sizzle/index.d.ts"]
+    }
+  },
+  "include": [
+    "web-apps/apps/common/main/lib/controller/ZenMode.js",
+    "web-apps/apps/common/main/lib/component/ZenModeOverlay.js",
+    "web-apps/types"
+  ]
+}
